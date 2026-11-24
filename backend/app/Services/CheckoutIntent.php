@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Services;
+
+use App\Search\ProductNameQuery;
+use App\Search\ProductNameSearch;
+
+// Sohbetten sipariş akışı, Tur B: müşteri siparişi tamamlamak istiyor mu? Kod tanır, model çağrılmaz. Tanınırsa
+// widget'a start_checkout eylemi gider; sipariş hazırlığını widget yürütür (özet, indirim kodu, adres, telefon →
+// mağazanın ödeme sayfası). Backend sepete, adrese, müşteriye hiç bağlanmaz (ana kural).
+//
+// Güçlü ifadeler: "siparişi / alışverişi tamamla", "ödeme yap / ödemeye geç", "siparişi / sepeti onayla",
+// "sepeti tamamla". Zayıf: "satın almak istiyorum" — sadece belirli bir ürünü göstermiyorsa (gösterici, ürün adı,
+// katalog araması ya da ürün sayfası yoksa); "bunu satın almak istiyorum" sepete ekleme olarak kalır.
+// Bilerek dışarıda: "sipariş vermek istiyorum" — geliştirme setinde sepete ekleme isteği olarak bekleniyor (06 Tur 7).
+//
+// Sipariş başlatmayanlar (inceleme, 2026-10-21): geçmiş zaman ("ödeme yaptım", "siparişi tamamladım"), "-madan /
+// -meden", yapamama ("geçemedim", "yapamıyorum"), şikâyet ve soru ("hata alıyorum", "ne kadar", "öğrenmek
+// istiyorum", "nasıl"). İstek bildiren "…tamamlar mısın" sipariş başlatır.
+final class CheckoutIntent
+{
+    public const REPLY = 'Siparişini birlikte hazırlayalım.';
+
+    // Normalize kökler (TurkishText::normalize).
+    private const ORDER_OBJECTS = ['siparis', 'alisveris', 'odeme', 'satin'];
+    private const PAYMENT_VERBS = ['yap', 'gec', 'adim'];
+
+    // Fiil kökleri: kökten sonraki kısım zaman/olumsuzluk için denetlenir ("yap|tim", "gec|emedim", "tamamla|madan").
+    private const VERB_STEMS = ['tamamla', 'onayla', 'yap', 'gec', 'ode'];
+
+    // Geçmiş zaman (-dı/-tı + kişi), duyulan geçmiş (-mış), -madan/-meden, yapamama (-amıyor/-emiyor), olumsuz şimdiki
+    // zaman (-mıyor) ve gelecek (-mayacak). Normalize: ı→i, ü→u.
+    private const BLOCKED_ENDINGS = '/(?:[dt][iu](?:m|k|n|niz|nuz)?|m[iu]s(?:im|ik|sin)?)$/';
+    private const BLOCKED_PARTS = ['madan', 'meden', 'amiyor', 'emiyor', 'miyor', 'muyor', 'mayacag', 'meyeceg', 'amad', 'emed'];
+
+    // Şikâyet ve soru sözcükleri (kelime başı); "ne kadar" ayrıca.
+    private const COMPLAINT_STEMS = ['hata', 'sorun', 'problem', 'sikayet', 'ogren', 'nasil', 'neden', 'niye', 'hangi', 'nerede', 'nedir', 'kac'];
+    // Soru ekleri (normalize); "misin / musun / misiniz" müşterinin istediği bir şeydir ("tamamlar mısın") — engel değil.
+    private const QUESTION_WORDS = ['mi', 'mu', 'miyim', 'muyum', 'miyiz', 'muyuz', 'midir', 'mudur'];
+
+    public function __construct(private readonly ProductNameSearch $names)
+    {
+    }
+
+    public function matches(string $message, array $filters, WidgetTurn $widget, ChatTools $tools): bool
+    {
+        $words = preg_split('/[^\p{L}\p{N}]+/u', TurkishText::normalize($message), -1, PREG_SPLIT_NO_EMPTY);
+
+        if ($words === [] || array_intersect($words, AddToCartWords::NEGATIONS) !== [] || $tools->isAdviceQuestion($message)) {
+            return false;
+        }
+
+        if ($this->isComplaintOrQuestion($words) || $this->hasBlockedVerbForm($words)) {
+            return false;
+        }
+
+        if ($this->isExplicit($words)) {
+            return true;
+        }
+
+        return $this->buysWithoutTarget($words, $message, $filters, $widget, $tools);
+    }
+
+    // Güçlü ifadeler: kelimeler herhangi bir sırada, ekli biçimler dahil (kelime başı). Edilgen biçimler durum
+    // sorusudur ("siparişim tamamlandı mı", "onaylandı mı"), istek değil.
+    public function isExplicit(array $words): bool
+    {
+        $completes = $this->anyActive($words, 'tamamla');
+        $confirms = $this->anyActive($words, 'onayla');
+
+        return ($completes && $this->anyStartsWith($words, [...self::ORDER_OBJECTS, 'sepet']))
+            || ($confirms && $this->anyStartsWith($words, ['siparis', 'sepet']))
+            || ($this->anyStartsWith($words, ['odeme']) && $this->anyStartsWith($words, self::PAYMENT_VERBS));
+    }
+
+    private function isComplaintOrQuestion(array $words): bool
+    {
+        if (array_intersect($words, self::QUESTION_WORDS) !== [] || $this->anyStartsWith($words, self::COMPLAINT_STEMS)) {
+            return true;
+        }
+
+        // "ne kadar"
+        foreach ($words as $index => $word) {
+            if ($word === 'ne' && ($words[$index + 1] ?? null) === 'kadar') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Sipariş fiilinin geçmiş / olumsuz / "-madan" biçimi ("yaptım", "geçemedim", "tamamlamadan"); satın almada "aldım".
+    private function hasBlockedVerbForm(array $words): bool
+    {
+        foreach ($words as $word) {
+            if (str_starts_with($word, 'ald') || str_starts_with($word, 'almis')) {
+                return true;
+            }
+
+            foreach (self::VERB_STEMS as $stem) {
+                if (! str_starts_with($word, $stem) || $word === $stem) {
+                    continue;
+                }
+
+                $rest = substr($word, strlen($stem));
+                if (preg_match(self::BLOCKED_ENDINGS, $rest) === 1) {
+                    return true;
+                }
+                foreach (self::BLOCKED_PARTS as $part) {
+                    if (str_contains($rest, $part)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Kökle başlayan ama edilgen olmayan biçim ("tamamla", "tamamlamak"; "tamamlandı" değil).
+    private function anyActive(array $words, string $stem): bool
+    {
+        foreach ($words as $word) {
+            if (str_starts_with($word, $stem) && ! str_starts_with($word, $stem.'n')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // "satın almak istiyorum": hedef ürün yoksa sipariş isteği.
+    private function buysWithoutTarget(array $words, string $message, array $filters, WidgetTurn $widget, ChatTools $tools): bool
+    {
+        $buys = in_array('satin', $words, true) && array_intersect($words, AddToCartWords::BUY_FORMS) !== [];
+
+        if (! $buys || array_intersect($words, AddToCartWords::POINTERS) !== [] || $tools->hasCatalogSignal($filters)) {
+            return false;
+        }
+
+        $pageProduct = $widget->context['product']['id'] ?? null;
+        if (is_string($pageProduct) && $pageProduct !== '') {
+            return false;
+        }
+
+        return $this->names->knownTokens($widget->store, ProductNameQuery::fromMessage($message))->isEmpty();
+    }
+
+    private function anyStartsWith(array $words, array $prefixes): bool
+    {
+        foreach ($words as $word) {
+            foreach ($prefixes as $prefix) {
+                if (str_starts_with($word, $prefix)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+}

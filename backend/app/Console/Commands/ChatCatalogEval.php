@@ -1,0 +1,473 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Chat\ProductTalk;
+use App\Chat\ShownResultsFollowUp;
+use App\Models\Category;
+use App\Models\Store;
+use App\Services\ChatTools;
+use Illuminate\Console\Command;
+use JsonException;
+use Symfony\Component\Console\Formatter\OutputFormatter;
+
+class ChatCatalogEval extends Command
+{
+    protected $signature = 'chat:catalog-eval
+        {store : Mağazanın ID\'si}
+        {file : Cümle dosyasının yolu (JSON listesi; her kayıtta message, isteğe bağlı before ve expect: category, asks_question, add_to_cart, quantity, max_price, min_price, color, follow_up, variant_question)}
+        {--sadece-skor : Cümleleri ve beklentileri yazmaz, sadece sayıları (adı "sinav" ile başlayan dosyada zorunlu)}';
+
+    protected $description = 'Cümle dosyasını mağazanın kataloğunda botun ilk mesaj kararıyla ölçer (kod katmanı, Ollama yok): doğru / YANLIŞ / ertelendi';
+
+    // Desteklenen expect anahtarları. Yeni anahtar eklenince buraya, invalidExpectation() ve check()'e birer dal
+    // eklenir. Bilinmeyen anahtar varsa ölçüm başlamaz (yazım hatası sessizce "geçti" sayılmasın).
+    private const EXPECT_KEYS = ['category', 'asks_question', 'add_to_cart', 'quantity', 'max_price', 'min_price', 'color', 'follow_up', 'variant_question'];
+
+    // Sprint Bölüm 1: "before" = aynı sohbette ölçülen cümleden önceki mesajlar (en fazla bu kadar).
+    private const MAX_BEFORE = 10;
+
+    private const FOLLOW_UPS = [ShownResultsFollowUp::FILTER, ShownResultsFollowUp::CHEAPEST, ShownResultsFollowUp::MOST_EXPENSIVE];
+
+    private const CORRECT = 'correct';
+
+    private const DEFERRED = 'deferred';
+
+    private const WRONG = 'wrong';
+
+    // Birden fazla beklentisi olan cümlenin sonucu en kötüsüdür: YANLIŞ > ertelendi > doğru.
+    private const SEVERITY = [self::CORRECT => 0, self::DEFERRED => 1, self::WRONG => 2];
+
+    // [id => "Kadın > Üst Giyim > Gömlek"]; mağazanın tüm kategorileri, ilk ihtiyaçta bir kez okunur.
+    private ?array $paths = null;
+
+    public function handle(ChatTools $tools): int
+    {
+        $store = Store::find($this->argument('store'));
+
+        if (! $store) {
+            $this->error("Mağaza bulunamadı: {$this->argument('store')}");
+
+            return self::FAILURE;
+        }
+
+        $file = $this->argument('file');
+        $cases = $this->readCases($file);
+
+        if ($cases === null) {
+            return self::FAILURE;
+        }
+
+        $scoreOnly = $this->option('sadece-skor') || $this->isExamFile($file);
+
+        // Widget'la aynı kapsam: sadece bu mağazanın kataloğu.
+        $tools->forStore($store);
+
+        $this->line(OutputFormatter::escape("Mağaza: {$store->name} (id {$store->id}) · ".count($cases)." cümle · {$file}"));
+        $this->line('Botun kararı ölçülür (kod katmanı, Ollama çağrılmaz); her cümle yeni bir sohbette — "before" varsa önce o mesajlar.');
+
+        if ($scoreOnly) {
+            $this->line('Sadece skor: cümleler ve beklentiler yazılmaz.');
+        }
+
+        $this->newLine();
+
+        $results = [];
+
+        foreach ($cases as $index => $case) {
+            $decision = $this->decide($tools, $case, $store);
+            $outcome = self::CORRECT;
+            $notes = [];
+
+            foreach ($case['expect'] as $key => $expected) {
+                [$keyOutcome, $note] = $this->check($key, $expected, $decision);
+
+                if (self::SEVERITY[$keyOutcome] > self::SEVERITY[$outcome]) {
+                    $outcome = $keyOutcome;
+                }
+
+                if ($keyOutcome !== self::CORRECT) {
+                    $notes[] = "{$key} — {$note}";
+                }
+            }
+
+            $before = ($case['before'] ?? []) === [] ? '' : ' (önce: "'.implode('", "', $case['before']).'")';
+            $results[] = ['label' => ($index + 1).'. "'.$case['message'].'"'.$before, 'outcome' => $outcome, 'notes' => $notes];
+        }
+
+        if (! $scoreOnly) {
+            $this->printResults($results);
+        }
+
+        $counts = array_count_values(array_column($results, 'outcome')) + [self::CORRECT => 0, self::DEFERRED => 0, self::WRONG => 0];
+        $total = count($results);
+
+        $percent = (int) round($counts[self::CORRECT] * 100 / $total);
+
+        // Tek satır; YANLIŞ önce, en önemli sayı (bot kullanıcıyı yanlış yere götürdü). Her sayı ayrı bir yazım:
+        // çıktıyı yazım bazında eşleştiren araçlar (artisan testleri bir yazımı tek beklentiye verir) üçünü ayrı görür.
+        $this->newLine();
+        $this->output->write("<info>YANLIŞ: {$counts[self::WRONG]}</info>");
+        $this->output->write(" · <info>Doğru: {$counts[self::CORRECT]}/{$total} (%{$percent})</info>");
+        $this->output->writeln(" · <info>Ertelendi: {$counts[self::DEFERRED]}</info>");
+
+        return self::SUCCESS;
+    }
+
+    // YANLIŞ'lar önce, sonra ertelenenler; doğrular sadece -v ile.
+    private function printResults(array $results): void
+    {
+        $prefixes = [self::WRONG => '✗ YANLIŞ', self::DEFERRED => '↷ ertelendi'];
+
+        foreach ($prefixes as $outcome => $prefix) {
+            foreach ($results as $result) {
+                if ($result['outcome'] !== $outcome) {
+                    continue;
+                }
+
+                $this->line(OutputFormatter::escape("{$prefix} {$result['label']}"));
+                foreach ($result['notes'] as $note) {
+                    $this->line(OutputFormatter::escape("    {$note}"));
+                }
+            }
+        }
+
+        foreach ($results as $result) {
+            if ($result['outcome'] === self::CORRECT) {
+                $this->line(OutputFormatter::escape("✓ {$result['label']}"), verbosity: 'v');
+            }
+        }
+    }
+
+    // Botun kararı — controller'ın yaptığının aynısı: extractFilters → mergeState → aday varsa decideNextStep. Aday
+    // yoksa controller karar akışına girmez (Ollama ya da marka yolu): "karar yok". "before" varsa önce o mesajlar
+    // aynı sohbette işlenir (hafıza birikir, sorulan soru bekleyen soru olur); ürün gösteren bir önceki tur varsa
+    // gösterilen sonuçlar üzerinde takip (follow_up) ölçülür. Kartlar eval'de aranmaz: follow_up sadece niyettir.
+    private function decide(ChatTools $tools, array $case, Store $store): array
+    {
+        $state = $tools->emptyState();
+        $shown = false;
+
+        foreach ($case['before'] ?? [] as $previous) {
+            $turn = $this->turn($tools, $previous, $store, $state, $shown, true);
+            $state = $turn['state'];
+            $shown = $shown || $turn['kind'] === 'products' || $turn['follow_up'] !== null;
+        }
+
+        return $this->turn($tools, $case['message'], $store, $state, $shown, ($case['before'] ?? []) !== []);
+    }
+
+    private function turn(ChatTools $tools, string $message, Store $store, array $state, bool $shown, bool $inConversation): array
+    {
+        $filters = $tools->extractFilters($message);
+        // 06 Tur 7: sepete ekleme dalı (widget yolu; sayfa bağlamı ve gösterilmiş ürün yok). Hedef ürün ölçülmez.
+        $intent = $tools->addToCartIntent($message);
+        $cart = ['add_to_cart' => $tools->routesToAddToCart($intent, $filters), 'quantity' => $intent['quantity'] ?? null];
+        $followUp = $shown ? ShownResultsFollowUp::intent($message, $filters, $state) : null;
+        // 2026-11-23 gece: odaktaki ürünün seçenek / stok sorusu ("pembe rengi yok mu"). Sohbette ürün gösterildiyse
+        // controller bunu ürünün varyantlarından cevaplar (ProductTalk), yeni arama yapmaz.
+        $variantQuestion = $intent === null && ProductTalk::isAvailabilityQuestion($message);
+
+        $answeredQuestion = ($state['pending_question'] ?? null) !== null
+            && $tools->matchPendingOption($state['pending_question'], $message) !== null;
+        $merged = $tools->mergeState($state, $filters, $message);
+        // Controller'daki kural: sinyalsiz takip mesajında eski hafıza yeniden uygulanmaz. İlk mesajda aday ancak
+        // bir sinyalden doğar, bu yüzden kural sadece sohbet içinde uygulanır (eski kayıtların sonucu değişmez).
+        $hasSignal = $filters['category_candidates'] !== [] || $filters['gender'] !== null || $filters['brand'] !== null
+            || $filters['color'] !== null || $filters['min_price'] !== null || $filters['max_price'] !== null || $answeredQuestion;
+
+        $category = ($inConversation && ! $hasSignal) || ($shown && $variantQuestion && $followUp === null)
+            ? ['kind' => 'none']
+            : $this->decideCategory($tools, $store, $filters, $merged);
+
+        if (($category['question_data'] ?? null) !== null) {
+            $merged['pending_question'] = $category['question_data'];
+        }
+        unset($category['question_data']);
+
+        return $cart + $category + ['state' => $merged, 'follow_up' => $followUp, 'variant_question' => $variantQuestion];
+    }
+
+    private function decideCategory(ChatTools $tools, Store $store, array $filters, array $state): array
+    {
+        if ($state['category_candidates'] === []) {
+            return ['kind' => 'none'];
+        }
+
+        $paths = $this->categoryPaths($store);
+        $toPaths = function (array $ids) use ($paths): array {
+            $result = array_map(fn ($id) => $this->normalizePath($paths[$id] ?? (string) $id), $ids);
+            sort($result);
+
+            return $result;
+        };
+        $source = match (true) {
+            $filters['category_is_fuzzy'] => ' (yazım düzeltmesiyle)',
+            $filters['category_candidates'] === [] && $state['type_nodes'] === [] => ' (cinsiyetten)',
+            $filters['category_candidates'] === [] => ' (renkten türetildi)',
+            default => '',
+        };
+
+        $decision = $tools->decideNextStep($state);
+
+        if ($decision['action'] === 'show_products') {
+            return ['kind' => 'products', 'paths' => $toPaths($decision['filters']['category_ids']), 'source' => $source];
+        }
+
+        if (($decision['question'] ?? null) === null) {
+            return ['kind' => 'none'];
+        }
+
+        return [
+            'kind' => 'question',
+            'paths' => $toPaths(array_column($state['category_candidates'], 'id')),
+            'options' => array_column($decision['question']['options'] ?? [], 'label'),
+            'source' => $source,
+            'question_data' => $decision['question'],
+        ];
+    }
+
+    // [sonuç, açıklama]. Kurallar: STATE.md → 05 → "05 DEVAMI" → chat:catalog-eval.
+    private function check(string $key, mixed $expected, array $decision): array
+    {
+        $bot = $this->describe($decision);
+
+        if ($key === 'add_to_cart') {
+            $botSays = $decision['add_to_cart'] ? 'sepete ekleme isteği' : 'sepete ekleme isteği değil';
+
+            return [$decision['add_to_cart'] === $expected ? self::CORRECT : self::WRONG,
+                'beklenen: '.($expected ? 'sepete ekleme isteği' : 'sepete ekleme isteği değil')." · bot: {$botSays}"];
+        }
+
+        if ($key === 'quantity') {
+            $botQuantity = $decision['quantity'] ?? 'yok';
+
+            return [$decision['quantity'] === $expected ? self::CORRECT : self::WRONG, "beklenen adet: {$expected} · bot: {$botQuantity}"];
+        }
+
+        if ($key === 'max_price' || $key === 'min_price') {
+            $botValue = $decision['state'][$key] ?? null;
+            $same = $expected === null ? $botValue === null : $botValue !== null && abs((float) $botValue - (float) $expected) < 0.01;
+            $label = $key === 'max_price' ? 'üst fiyat' : 'alt fiyat';
+
+            return [$same ? self::CORRECT : self::WRONG,
+                "beklenen {$label}: ".($expected ?? 'yok').' · bot: '.($botValue ?? 'yok')];
+        }
+
+        if ($key === 'color') {
+            $botColor = $decision['state']['color'] ?? null;
+            $same = $expected === null ? $botColor === null
+                : $botColor !== null && mb_strtolower(trim($botColor)) === mb_strtolower(trim($expected));
+
+            return [$same ? self::CORRECT : self::WRONG, 'beklenen renk: '.($expected ?? 'yok').' · bot: '.($botColor ?? 'yok')];
+        }
+
+        if ($key === 'variant_question') {
+            $botSays = fn (bool $value) => $value ? 'seçenek / stok sorusu' : 'seçenek / stok sorusu değil';
+
+            return [$decision['variant_question'] === $expected ? self::CORRECT : self::WRONG,
+                'beklenen: '.$botSays($expected).' · bot: '.$botSays($decision['variant_question'])];
+        }
+
+        if ($key === 'follow_up') {
+            $botFollowUp = $decision['follow_up'] ?? null;
+
+            return [$botFollowUp === $expected ? self::CORRECT : self::WRONG,
+                'beklenen takip: '.($expected ?? 'yok').' · bot: '.($botFollowUp ?? 'yok')];
+        }
+
+        if ($key === 'asks_question') {
+            $outcome = match ($decision['kind']) {
+                'question' => self::CORRECT,
+                'products' => self::WRONG, // sormadan karar verdi
+                'none' => self::DEFERRED,
+            };
+
+            return [$outcome, "beklenen: soru · bot: {$bot}"];
+        }
+
+        // category: null = hiçbir kategoriye karar vermemeli, soru da sormamalı.
+        if ($expected === null) {
+            return $decision['kind'] === 'none'
+                ? [self::CORRECT, '']
+                : [self::WRONG, "beklenen: kategori yok · bot: {$bot}"];
+        }
+
+        $wanted = $this->normalizePath($expected);
+        $outcome = match ($decision['kind']) {
+            'products' => $decision['paths'] === [$wanted] ? self::CORRECT : self::WRONG,
+            // Soru beklenen kategorinin dalındaysa (bir adaya eşit ya da altında) bot doğru yolda, karar ertelendi.
+            'question' => $this->inBranch($wanted, $decision['paths']) ? self::DEFERRED : self::WRONG,
+            'none' => self::DEFERRED,
+        };
+
+        return [$outcome, "beklenen: {$expected} · bot: {$bot}"];
+    }
+
+    private function describe(array $decision): string
+    {
+        return match ($decision['kind']) {
+            'none' => 'karar yok (kategori bulunamadı)',
+            'products' => 'ürün gösterdi ('.implode(' | ', $decision['paths']).')'.$decision['source'],
+            'question' => (count($decision['paths']) === 1
+                ? "soru sordu ({$decision['paths'][0]} → ".implode(' / ', $decision['options']).')'
+                : 'soru sordu ('.count($decision['paths']).' aday: '.implode(' | ', $decision['paths']).')')
+                .$decision['source'],
+        };
+    }
+
+    private function inBranch(string $wanted, array $candidatePaths): bool
+    {
+        foreach ($candidatePaths as $path) {
+            if ($wanted === $path || str_starts_with($wanted, $path.' > ')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Sınav dosyası (adı "sinav" ile başlar): içerik hiçbir koşulda ekrana çıkmaz — CLAUDE.md kuralının güvencesi.
+    private function isExamFile(string $file): bool
+    {
+        $name = mb_strtolower(basename($file));
+
+        return str_starts_with($name, 'sinav') || str_starts_with($name, 'sınav');
+    }
+
+    // Dosyayı okuyup doğrular; herhangi bir sorun varsa hatayı yazar ve null döner (hiçbir cümle çalıştırılmaz).
+    // Hata mesajları cümle ya da beklenti değeri içermez (sınav dosyası da bu yoldan geçer).
+    private function readCases(string $file): ?array
+    {
+        if (! is_file($file) || ! is_readable($file)) {
+            $this->error(OutputFormatter::escape("Cümle dosyası bulunamadı: {$file}"));
+
+            return null;
+        }
+
+        try {
+            $cases = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            $this->error(OutputFormatter::escape("Cümle dosyası geçerli JSON değil: {$e->getMessage()}"));
+
+            return null;
+        }
+
+        if (! is_array($cases) || ! array_is_list($cases) || $cases === []) {
+            $this->error('Cümle dosyası boş olmayan bir liste olmalı: [{"message": "...", "expect": {...}}]');
+
+            return null;
+        }
+
+        foreach ($cases as $index => $case) {
+            $error = $this->invalidCase($case);
+
+            if ($error !== null) {
+                $this->error(OutputFormatter::escape(($index + 1).". kayıt geçersiz: {$error}"));
+
+                return null;
+            }
+        }
+
+        return $cases;
+    }
+
+    // Kayıt geçerliyse null, değilse sebebi. message ve expect dışındaki alanlar (ör. not) yok sayılır.
+    private function invalidCase(mixed $case): ?string
+    {
+        if (! is_array($case) || ! is_string($case['message'] ?? null) || trim($case['message']) === '') {
+            return 'message boş olmayan bir metin olmalı';
+        }
+
+        $before = $case['before'] ?? [];
+
+        if (! is_array($before) || ! array_is_list($before) || count($before) > self::MAX_BEFORE
+            || array_filter($before, fn ($m) => ! is_string($m) || trim($m) === '') !== []) {
+            return 'before en fazla '.self::MAX_BEFORE.' boş olmayan metinden oluşan bir liste olmalı';
+        }
+
+        $expect = $case['expect'] ?? null;
+
+        if (! is_array($expect) || $expect === [] || array_is_list($expect)) {
+            return 'expect en az bir anahtarı olan bir nesne olmalı (ör. {"category": "Kadın > Üst Giyim > Gömlek"})';
+        }
+
+        foreach ($expect as $key => $value) {
+            if (! in_array($key, self::EXPECT_KEYS, true)) {
+                return "bilinmeyen expect anahtarı: {$key} (desteklenen: ".implode(', ', self::EXPECT_KEYS).')';
+            }
+
+            $error = $this->invalidExpectation($key, $value);
+
+            if ($error !== null) {
+                return "{$key}: {$error}";
+            }
+        }
+
+        // Adet sadece sepete ekleme isteği beklenen cümlede anlamlı.
+        if (array_key_exists('quantity', $expect) && ($expect['add_to_cart'] ?? null) !== true) {
+            return 'quantity sadece add_to_cart: true ile kullanılabilir';
+        }
+
+        // category tek bir kategoriye karar bekler, asks_question soru bekler: ikisi birlikte çelişir.
+        if (array_key_exists('category', $expect) && array_key_exists('asks_question', $expect)) {
+            return 'category ve asks_question aynı kayıtta kullanılamaz';
+        }
+
+        return null;
+    }
+
+    private function invalidExpectation(string $key, mixed $value): ?string
+    {
+        return match ($key) {
+            // null = bu cümlede hiçbir kategori bulunmamalı.
+            'category' => $value === null || (is_string($value) && trim($value) !== '')
+                ? null
+                : 'kategori yolu (metin) ya da null olmalı',
+            'asks_question' => $value === true ? null : 'sadece true olabilir',
+            'add_to_cart', 'variant_question' => is_bool($value) ? null : 'true ya da false olmalı',
+            'quantity' => is_int($value) && $value >= 1 && $value <= 10 ? null : '1 ile 10 arasında bir tam sayı olmalı',
+            'max_price', 'min_price' => $value === null || ((is_int($value) || is_float($value)) && $value >= 0)
+                ? null
+                : 'sıfır ya da pozitif bir sayı ya da null olmalı',
+            'color' => $value === null || (is_string($value) && trim($value) !== '') ? null : 'renk adı (metin) ya da null olmalı',
+            'follow_up' => $value === null || in_array($value, self::FOLLOW_UPS, true)
+                ? null
+                : 'şunlardan biri ya da null olmalı: '.implode(', ', self::FOLLOW_UPS),
+        };
+    }
+
+    // Elle yazılan yollarda ayraç çevresindeki boşluk farkı sonucu değiştirmesin.
+    private function normalizePath(string $path): string
+    {
+        return implode(' > ', array_map('trim', explode('>', $path)));
+    }
+
+    // Yol, modele giden kategori listesiyle aynı biçimde (ChatTools::leafCategoryPaths) parent_id zincirinden
+    // üretilir; farkı yaprak olmayan kategorileri de kapsaması (aday üst kategori olabilir).
+    private function categoryPaths(Store $store): array
+    {
+        if ($this->paths !== null) {
+            return $this->paths;
+        }
+
+        $all = Category::where('store_id', $store->id)->get(['id', 'name', 'parent_id'])->keyBy('id');
+        $this->paths = [];
+
+        foreach ($all as $category) {
+            $names = [];
+            $seen = [];
+            $current = $category;
+
+            while ($current !== null && ! isset($seen[$current->id])) { // bozuk veride döngüye karşı
+                $seen[$current->id] = true;
+                array_unshift($names, $current->name);
+                $current = $current->parent_id !== null ? $all->get($current->parent_id) : null;
+            }
+
+            $this->paths[$category->id] = implode(' > ', $names);
+        }
+
+        return $this->paths;
+    }
+}

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Widget geliştirme sayfası</title>
+    <!--
+      Bilerek "saldırgan" tema: widget'ın Shadow DOM'u bu kurallardan etkilenmemeli.
+      Sayfanın geri kalanı bozuk görünecek, bu normal.
+    -->
+    <style>
+      html { font-size: 24px; }
+      body { font-family: 'Comic Sans MS', cursive; color: purple; line-height: 3; letter-spacing: 2px; background: #fffbe6; }
+      * { box-sizing: content-box !important; font-family: 'Courier New', monospace !important; }
+      div { padding: 13px !important; border: 3px dashed red !important; background: #ffe0e0 !important; }
+      button { background: lime !important; font-size: 30px !important; border-radius: 0 !important; }
+      input { height: 60px !important; }
+      /* Test sayfasının kendisi dar ekranda yana taşmasın (uzun adres satırı); widget'ı etkilemez. */
+      body { overflow-wrap: anywhere; }
+    </style>
+    <!--
+      Sahte T-Soft sayfa değişkenleri — demo mağazada gözlenen biçim (Gizem, 2026-10-06). Gerçek sayfadaki
+      gibi window'da (var). MEMBER_INFO'da ID dışındaki alan adları uydurma, değerler sahte.
+      Senaryo (sayfa adresinden): &page=product|cart|category|yok  &member=out|in|yok  &numid=1 (id sayı)
+    -->
+    <script>
+      var __q = new URLSearchParams(location.search);
+      var __page = __q.get('page') || 'product';
+      var __member = __q.get('member') || 'out';
+      var __item = {
+        // &pid=NH-0001: yerel test mağazasının ürün kimliği (olaylar ürüne çözülsün; sprint Bölüm 3).
+        id: __q.get('pid') || (__q.has('numid') ? 774 : '774'),
+        name: 'Örnek Ürün 4 - İlişkili Ürün (Sarı)',
+        price: 665.83333333, // KDV hariç — widget KULLANMAMALI
+        total_price: 799, // KDV dahil, müşterinin gördüğü
+        subproduct_id: '809',
+        category: 'Gömlek',
+        category_path: 'Kadın > Üst Giyim >',
+      };
+      if (__page !== 'yok') {
+        var PAGE_TYPE = __page;
+        // Her sayfada liste: ürün sayfasında 1 eleman, sepette boş; kategori sayfası görülmedi (2 elemanlı varsayım).
+        var PRODUCT_DATA =
+          __page === 'product' ? [__item] : __page === 'category' ? [__item, Object.assign({}, __item, { id: '775' })] : [];
+      }
+      if (__member !== 'yok') {
+        var MEMBER_INFO = { ID: __member === 'in' ? '1234' : 0 };
+        if (__member === 'in') {
+          // Giriş yapmışken 22 alan; kişisel veri — widget bunları OKUMAMALI, istekte görünmemeli.
+          MEMBER_INFO.EMAIL = 'test@example.com';
+          MEMBER_INFO.PHONE = '05550000000';
+          MEMBER_INFO.EMAIL_HASH = 'sahte-email-hash';
+          MEMBER_INFO.PHONE_HASH = 'sahte-phone-hash';
+          for (var i = 1; i <= 17; i++) MEMBER_INFO['ALAN_' + i] = 'sahte-' + i;
+        } else {
+          // Çıkış yapmışken 12 alan, ID 0 (number).
+          for (var j = 1; j <= 11; j++) MEMBER_INFO['ALAN_' + j] = '';
+        }
+      }
+      // Bizim backend'e giden istekte HİÇ görünmemeli (müşterinin oturumuna ait). Sadece T-Soft sepet adaptörü,
+      // mağazanın kendi sepete ekleme isteğinde kullanır; bu sayfa platform json (geliştirme sepeti) — hiç okunmaz.
+      var CART_CSRF_TOKEN = 'sahte-csrf-gonderilmemeli';
+      // Sepet değişkenleri (demo mağazada gözlenen biçim, 2026-10-18): yüklenirken sayı. Bağlamda cart {count, total}
+      // olarak gider; tutar 2 haneye yuvarlanır. &sepet=yok ile tanımlanmaz.
+      if (__q.get('sepet') !== 'yok') {
+        var CART_INFO = { COUNT: 4, TOTAL: 2895.99999997 };
+        var CART_COUNT = CART_INFO.COUNT;
+        var CART_TOTAL = CART_INFO.TOTAL;
+      }
+      // Sprint Bölüm 3 (olaylar): T-Soft'un çerez izni ve tema kancaları — demo mağazada gözlenen adlar (2026-11-22).
+      // &izin=evet|hayir|yok (varsayılan yok: izin nesnesi tanımsız → widget olay toplamaz).
+      var __izin = __q.get('izin') || 'yok';
+      if (__izin !== 'yok') {
+        window.TSOFT_CONSENT = {
+          allows: function (c) { return c === 'necessary' || __izin === 'evet'; },
+          whenAllowed: function (c, cb) { if (this.allows(c)) cb(); },
+        };
+      }
+      window.callbacks = { cart: { add: [], delete: [] }, order: { approve: [] } };
+      // &cid=aksesuar-canta: yerel test mağazasının kategori kimliği.
+      if (__page === 'category') var CATEGORY_DATA = { id: __q.get('cid') || '346', name: 'Gömlek', path: 'Kadın > Üst Giyim > Gömlek', code: 'T346' };
+    </script>
+  </head>
+  <body>
+    <h1>Widget geliştirme sayfası</h1>
+    <p>Adres: <code>http://localhost:5173/widget-dev.html?store=st_…</code> (isteğe bağlı <code>&amp;api=…</code>, varsayılan <code>http://localhost</code>).</p>
+    <p id="senaryo"></p>
+    <div>Temanın div kuralı (kırmızı kesikli çerçeve) widget'a uygulanmamalı.</div>
+    <!--
+      Geliştirme sepeti (06): yerel test mağazası (platform json) için widget'ın sahte sepeti. Mağazaya hiç istek
+      atılmaz; eklenenler sessionStorage'da (tsoftchat:devcart). Widget her eklemede 'tsoftchat:devcart' olayı yollar.
+    -->
+    <!-- Sprint Bölüm 3: temanın "Sepete ekle" butonunu taklit eder (callbacks.cart.add, cevap demo mağazadaki biçimde). -->
+    <button type="button" id="tema-ekle" onclick="window.callbacks.cart.add.forEach(function (f) { f({ status: 1, totalQuantity: 1, addedProduct: { code: 'T774', id: String(__item.id), change: 1, price: '799,00' } }); })">Temanın sepete ekle butonu (taklit)</button>
+    <section id="devcart">
+      <strong>Geliştirme sepeti:</strong> <span id="devcart-count">0</span> adet
+      <button type="button" id="devcart-clear">Boşalt</button>
+      <ul id="devcart-items"></ul>
+    </section>
+    <script>
+      document.getElementById('senaryo').textContent = 'Senaryo: page=' + __page + ', member=' + __member + (__q.has('numid') ? ', id sayı' : '');
+
+      function __renderDevCart(items) {
+        var list = document.getElementById('devcart-items');
+        list.textContent = '';
+        var count = 0;
+        items.forEach(function (item) {
+          count += item.quantity;
+          var li = document.createElement('li');
+          li.textContent = 'ürün ' + item.productId + ' · varyant ' + (item.variantId === null ? '— (varyantsız)' : item.variantId) + ' · ' + item.quantity + ' adet';
+          list.appendChild(li);
+        });
+        document.getElementById('devcart-count').textContent = String(count);
+      }
+      function __readDevCart() {
+        try { return JSON.parse(sessionStorage.getItem('tsoftchat:devcart') || '[]'); } catch (e) { return []; }
+      }
+      __renderDevCart(__readDevCart());
+      window.addEventListener('tsoftchat:devcart', function (e) { __renderDevCart(e.detail.items); });
+      document.getElementById('devcart-clear').addEventListener('click', function () {
+        try { sessionStorage.removeItem('tsoftchat:devcart'); } catch (e) {}
+        __renderDevCart([]);
+      });
+    </script>
+    <!-- Geliştirmede module olarak yüklenir: currentScript null, ayarlar sayfa adresinden okunur (config.ts → readDevConfig). -->
+    <script type="module" src="/src/widget/main.tsx"></script>
+  </body>
+</html>

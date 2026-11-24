@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T-Soft Chatbot Yol Haritası</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#F5F7F8; --surface:#FFFFFF; --ink:#15202A; --muted:#566574; --line:#DCE3E8;
+  --accent:#0E7469; --accent-soft:#E2F2EF; --warn:#9A5B00; --warn-soft:#FFF3DC;
+  --code-bg:#EEF2F4; --done:#8A97A3;
+  --display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body:"IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0F151A; --surface:#161F26; --ink:#E4EBF0; --muted:#98A6B2; --line:#27333D;
+    --accent:#45C3B3; --accent-soft:#12302C; --warn:#F0B35A; --warn-soft:#33260F;
+    --code-bg:#1C262E; --done:#66737E;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0F151A; --surface:#161F26; --ink:#E4EBF0; --muted:#98A6B2; --line:#27333D;
+  --accent:#45C3B3; --accent-soft:#12302C; --warn:#F0B35A; --warn-soft:#33260F;
+  --code-bg:#1C262E; --done:#66737E;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--body);padding-inline:16px;padding-block:40px 80px}
+.wrap{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:clamp(28px,5vw,40px);letter-spacing:-.01em}
+h2{font-size:24px}
+h3{font-size:16px;font-family:var(--body);font-weight:600}
+p{margin:0}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+header{display:flex;flex-direction:column;gap:14px}
+.lede{font-size:17px;color:var(--muted);max-width:64ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:500 12px/1 var(--mono);padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:var(--surface)}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{margin:0;background:var(--code-bg);border-radius:8px;padding:14px 16px;overflow-x:auto;font:13px/1.55 var(--mono);position:relative}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.codebox{position:relative}
+.copy{position:absolute;top:8px;right:8px;font:500 11px/1 var(--mono);padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+.copy:hover{color:var(--ink)}
+.copy:focus-visible,.task input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+section{display:flex;flex-direction:column;gap:16px}
+.section-text{display:flex;flex-direction:column;gap:12px;max-width:68ch}
+
+/* akış şeması */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:stretch}
+.node{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.node b{font-family:var(--display);font-size:15px}
+.node span{font-size:13px;color:var(--muted)}
+.node.key{border-color:var(--accent);background:var(--accent-soft)}
+.arrows{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font:12px/1.4 var(--mono);color:var(--muted)}
+.arrows div{padding:0 4px}
+@media (max-width:640px){.flow,.arrows{grid-template-columns:1fr}}
+
+/* adımlar */
+.step{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:16px}
+.step-head{display:flex;gap:14px;align-items:baseline}
+.num{font:600 13px/1 var(--mono);color:var(--accent);min-width:28px}
+.step-head div{display:flex;flex-direction:column;gap:4px}
+.step-head p{color:var(--muted)}
+.tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.task label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.task input{margin-top:5px;accent-color:var(--accent);flex:none;width:16px;height:16px}
+.task input:checked + span{color:var(--done);text-decoration:line-through}
+.done-when{border-top:1px dashed var(--line);padding-top:12px;font-size:14px;display:flex;gap:10px}
+.done-when strong{font:600 11px/1.9 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);flex:none}
+.note{background:var(--warn-soft);border-radius:8px;padding:12px 14px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.note strong{color:var(--warn);font-weight:600}
+.progress{font:500 12px/1 var(--mono);color:var(--muted)}
+
+/* tablolar */
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 11px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+tr:last-child td{border-bottom:none}
+ol.plain,ul.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">Staj görevi · Chatbot entegrasyonu</span>
+  <h1>T-Soft Chatbot Yol Haritası</h1>
+  <p class="lede">Lokalde çalışan AI chatbot'u, bir T-Soft mağazasına yalnızca izleme kodu ekleyerek çalışır hale getireceğiz. Sunucu kiralamıyoruz; lokal backend'i ngrok ile dışarı açıyoruz. T-Soft'un web servisine (rest1) ya da admin API'sine bağlanmıyoruz.</p>
+  <div class="meta">
+    <span class="chip">Laravel 13 + Sail</span>
+    <span class="chip">React / Vite</span>
+    <span class="chip">Ollama · qwen3:1.7b</span>
+    <span class="chip">ngrok</span>
+    <span class="chip">T-Soft OS2 / V5</span>
+  </div>
+</header>
+
+<section>
+  <h2>Nasıl çalışacak</h2>
+  <div class="flow">
+    <div class="node"><b>T-Soft mağaza sayfası</b><span>İzleme kodu <code>widget.js</code>'i yükler. Sayfadaki <code>PAGE_TYPE</code>, <code>PRODUCT_DATA</code> ve <code>CART_CSRF_TOKEN</code> değişkenleri hazır gelir.</span></div>
+    <div class="node key"><b>ngrok tüneli</b><span>Tek sabit https adresi: <code>https://&lt;ad&gt;.ngrok-free.app</code> → lokal Laravel (port 80).</span></div>
+    <div class="node"><b>Laravel + Ollama</b><span><code>/widget/widget.js</code> ve <code>/api/widget/chat</code>. Ürün araması ve LLM burada çalışır.</span></div>
+  </div>
+  <div class="arrows">
+    <div>① Ziyaretçi mesaj yazar, widget sayfa bağlamıyla birlikte backend'e yollar.</div>
+    <div>② LLM cevap verir. Sepet aksiyonu gerekiyorsa bunu widget'a "yap" diye döndürür.</div>
+    <div>③ Widget sepete eklemeyi mağazanın kendi <code>/srv/service/cart/…</code> endpoint'iyle, müşterinin oturumunda yapar.</div>
+  </div>
+  <div class="section-text">
+    <p><strong>Ana kural:</strong> Backend'imiz T-Soft'a sepet ya da müşteri için hiç bağlanmaz. Katalog, herkese açık vitrin API'sinden okunur. Sepet işlemleri tarayıcıda yapılır, çünkü müşterinin oturumu orada.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Başlamadan önce</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Gereken</th><th>Not</th></tr></thead>
+    <tbody>
+      <tr><td>Docker Desktop, Node 20+</td><td>Chatbot projesi Sail ile, T-Soft ise kendi docker kurulumuyla çalışır.</td></tr>
+      <tr><td>Ollama + <code>qwen3:1.7b</code></td><td><code>ollama pull qwen3:1.7b</code>. Backend <code>host.docker.internal:11434</code> adresine bağlanır.</td></tr>
+      <tr><td>ngrok hesabı</td><td>Ücretsiz plan yeterli. Panelden <b>authtoken</b> al ve bir <b>sabit (static) domain</b> oluştur.</td></tr>
+      <tr><td>Repo erişimi</td><td>Chatbot: <code>tsoftproje</code>. T-Soft kaynak kodu: <code>__tsoftetc2</code>. T-Soft kaynağı yalnızca okumak için; içinde kod değiştirmiyoruz.</td></tr>
+      <tr><td>mkcert</td><td>Lokal T-Soft'un self-signed sertifikasına tarayıcının güvenmesi için (T-Soft README, "mkcert" bölümü).</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="adimlar">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+    <h2>Adımlar</h2>
+    <span class="progress" id="progress">0 görev tamamlandı</span>
+  </div>
+  <p class="section-text" style="color:var(--muted)">Adımlar sırayla yapılmalı; her biri bir öncekine dayanıyor. Kutucukları işaretleyebilirsin, işaretler bu tarayıcıda saklanır.</p>
+
+  <!-- 1 -->
+  <div class="step">
+    <div class="step-head"><span class="num">01</span><div><h3>İki projeyi lokalde ayağa kaldır</h3><p>Önce her şey ngrok olmadan, lokalde çalışsın.</p></div></div>
+    <ul class="tasks">
+      <li class="task"><label><input type="checkbox" id="t1a"><span>Chatbot backend: <code>cd backend && ./vendor/bin/sail up -d</code>, ardından <code>sail artisan migrate --seed</code>.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t1b"><span>Ollama'yı çalıştır, mevcut React uygulamasından chat'in cevap verdiğini gör.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t1c"><span>T-Soft: <code>cd __tsoftetc2 && bash setup.sh</code> (ilk kurulum; demo veriyi de yükler). Sonraki açılışlarda <code>bash start.sh</code>.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t1d"><span>Mağazayı <code>https://local.tsoft.biz</code>, paneli <code>https://local.tsoftpanel.com</code> adresinde aç. Panel giriş bilgisi setup çıktısında yazar.</span></label></li>
+    </ul>
+    <div class="done-when"><strong>Bitti</strong><span>Lokal mağazada ürünler görünüyor, bizim chat de lokalde cevap veriyor.</span></div>
+  </div>
+
+  <!-- 2 -->
+  <div class="step">
+    <div class="step-head"><span class="num">02</span><div><h3>ngrok ile backend'i dışarı aç</h3><p>Hem <code>widget.js</code> hem API aynı tünelden sunulacak; tek adres yeterli.</p></div></div>
+    <div class="codebox"><pre><code>brew install ngrok
+ngrok config add-authtoken &lt;NGROK_TOKEN&gt;
+ngrok http 80 --url=https://&lt;senin-domainin&gt;.ngrok-free.app</code></pre><button class="copy" type="button">Kopyala</button></div>
+    <ul class="tasks">
+      <li class="task"><label><input type="checkbox" id="t2a"><span><code>backend/.env</code> içinde <code>APP_URL</code> değerini ngrok adresi yap.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t2b"><span>Laravel ngrok'un arkasında olduğu için proxy'lere güvenmeli. Yoksa üretilen linkler <code>http</code> olur. <code>bootstrap/app.php</code> → <code>$middleware-&gt;trustProxies(at: '*')</code>.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t2c"><span>Tarayıcıdan <code>https://&lt;ngrok&gt;/api/products</code> adresini aç ve JSON geldiğini gör.</span></label></li>
+    </ul>
+    <div class="note"><strong>ngrok uyarı sayfası</strong><span>Ücretsiz planda ngrok, tarayıcıdan gelen isteklere önce bir uyarı sayfası gösterebilir. Widget'ın yaptığı her <code>fetch</code> isteğine <code>ngrok-skip-browser-warning: 1</code> header'ını ekle. Script dosyası da bu yüzden yüklenemezse 07. adımdaki "inline loader" yöntemini kullan.</span></div>
+    <div class="note"><strong>Güvenlik</strong><span>ngrok token'ını ve <code>.env</code> dosyasını commit'leme. Tüneli yalnızca test yaparken açık tut.</span></div>
+    <div class="done-when"><strong>Bitti</strong><span>Başka bir cihazdan (örneğin telefonun) ngrok adresine girince API cevap veriyor.</span></div>
+  </div>
+
+  <!-- 3 -->
+  <div class="step">
+    <div class="step-head"><span class="num">03</span><div><h3>Chat'i gömülebilir <code>widget.js</code> yap</h3><p><code>frontend/src/components/ChatWidget.tsx</code> React sitesinden ayrılıp tek bir dosya haline gelecek.</p></div></div>
+    <ul class="tasks">
+      <li class="task"><label><input type="checkbox" id="t3a"><span><code>frontend/src/widget/main.tsx</code> oluştur. Sayfaya bir <code>div</code> ekleyip içine <b>Shadow DOM</b> aç ve <code>ChatWidget</code>'ı oraya render et. Bu, T-Soft temasının CSS'i ile çakışmayı önler.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t3b"><span>Stilleri <code>import css from './widget.css?inline'</code> ile string olarak al ve shadow root içine <code>&lt;style&gt;</code> olarak bas.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t3c"><span>Ayrı bir build ayarı yaz: <code>vite.widget.config.ts</code> ve <code>package.json</code> içine <code>"build:widget"</code> script'i (örnek aşağıda).</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t3d"><span>Giriş (Sanctum token) kısmını kaldır. Yerine <code>localStorage</code>'da tutulan rastgele bir <code>visitor_id</code> kullan (<code>crypto.randomUUID()</code>). <code>localStorage</code> okuma/yazmalarını try/catch içine al.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t3e"><span>API adresini sabit yazma. <code>document.currentScript.src</code> üzerinden script'in yüklendiği domain'i bul ve API adresini ondan türet.</span></label></li>
+    </ul>
+    <div class="codebox"><pre><code>// frontend/vite.widget.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  define: { 'process.env.NODE_ENV': '"production"' },
+  build: {
+    lib: { entry: 'src/widget/main.tsx', name: 'TsoftChat', formats: ['iife'], fileName: () =&gt; 'widget.js' },
+    outDir: '../backend/public/widget',
+    emptyOutDir: true,
+  },
+});</code></pre><button class="copy" type="button">Kopyala</button></div>
+    <div class="done-when"><strong>Bitti</strong><span><code>npm run build:widget</code> sonrasında <code>https://&lt;ngrok&gt;/widget/widget.js</code> açılıyor. Bu script'i boş bir HTML sayfasına ekleyince chat balonu görünüyor.</span></div>
+  </div>
+
+  <!-- 4 -->
+  <div class="step">
+    <div class="step-head"><span class="num">04</span><div><h3>Backend'e giriş gerektirmeyen widget endpoint'i ekle</h3><p>Mevcut <code>/api/chat</code> <code>auth:sanctum</code> arkasında. Mağaza ziyaretçisinin bizde hesabı yok.</p></div></div>
+    <ul class="tasks">
+      <li class="task"><label><input type="checkbox" id="t4a"><span><code>POST /api/widget/chat</code> ekle. Gövde: <code>{ visitor_id, conversation_id?, message, context }</code>. Kötüye kullanıma karşı <code>throttle:20,1</code> ile sınırla.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t4b"><span>Migration yaz: <code>chat_conversations</code> tablosuna <code>visitor_id</code> ekle, <code>user_id</code> alanını nullable yap.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t4c"><span>CORS ayarı: <code>php artisan config:publish cors</code>. <code>allowed_origins</code> listesine <code>https://local.tsoft.biz</code> ve demo mağaza adresini ekle; <code>allowed_headers</code> listesine <code>ngrok-skip-browser-warning</code> header'ını ekle.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t4d"><span><code>ChatTools</code>'u ikiye ayır. <b>Sunucu araçları</b> (<code>search_products</code>, <code>get_product</code>, <code>list_categories</code>) backend'de çalışmaya devam eder. <b>Tarayıcı araçları</b> (<code>add_to_cart</code>, <code>get_cart</code>, <code>remove_from_cart</code>) çalıştırılmaz; cevaba <code>actions</code> olarak eklenir.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t4e"><span>Widget'ın her mesajla birlikte göndereceği <code>context</code> alanını sistem prompt'una ekle: hangi sayfada olunduğu, açık ürün, sepetteki ürün adedi ve tutar.</span></label></li>
+    </ul>
+    <div class="codebox"><pre><code>// Önerilen cevap şekli
+{
+  "conversation_id": 42,
+  "reply": "Mavi renk 42 numarası stokta, sepete ekliyorum.",
+  "products": [{ "id": 1203, "name": "...", "price": 1299, "url": "...", "image_url": "..." }],
+  "actions": [{ "type": "add_to_cart", "product_id": 1203, "variant_id": 5581, "quantity": 1 }]
+}</code></pre><button class="copy" type="button">Kopyala</button></div>
+    <div class="note"><strong>Kişisel veri</strong><span>Sayfadaki <code>MEMBER_INFO</code> değişkeninde e-posta ve telefon da bulunuyor. Backend'e yalnızca <code>logged_in: true/false</code> bilgisini gönder; KVKK açısından geri kalanını gönderme.</span></div>
+    <div class="done-when"><strong>Bitti</strong><span>Giriş yapmadan <code>curl</code> ile <code>/api/widget/chat</code>'e istek atınca ürün önerisi dönüyor. Sepet istenince cevapta <code>actions</code> alanı geliyor.</span></div>
+  </div>
+
+  <!-- 5 -->
+  <div class="step">
+    <div class="step-head"><span class="num">05</span><div><h3>Mağazanın ürünlerini kataloğa çek</h3><p>Chatbot bizim demo ürünlerimizi değil, mağazanın gerçek ürünlerini önermeli.</p></div></div>
+    <ul class="tasks">
+      <li class="task"><label><input type="checkbox" id="t5a"><span>Önce elle dene: <code>curl https://local.tsoft.biz/api/v3/storefront/2026-01/products</code>. Token gerekmemesi lazım. Dönen JSON:API alanlarını ve sayfalama yapısını not al.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t5b"><span><code>products</code> tablosuna <code>external_id</code> (T-Soft ürün ID'si), <code>url</code>, <code>image_url</code> ve <code>source</code> alanlarını ekle. Kategoriler için de <code>/categories</code> kaynağıyla aynısını yap.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t5c"><span><code>php artisan tsoft:sync-catalog {storeUrl}</code> komutunu yaz. Tüm sayfaları dolaşıp <code>updateOrCreate</code> ile kaydetsin. Scheduler'a saatte bir çalışacak şekilde ekle.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t5d"><span>Varyantlı ürünler için sepete eklerken <code>variant_id</code> gerekiyor. Vitrin API'si varyantları veriyorsa bunu da kaydet. Vermiyorsa widget, sepete eklemeden önce <code>/srv/service/product-detail/variant/{id}</code> adresinden varyantı çekecek.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t5e"><span>Yedek kaynak: vitrin API'si kapalıysa <code>/feed/openai.csv</code> dosyasından okuyan bir yol yaz. Bu feed'de gerçek stok adedi (yalnızca stokta var/yok bilgisi) ve varyant grupları yok.</span></label></li>
+    </ul>
+    <div class="done-when"><strong>Bitti</strong><span>Chat'e "300 TL altı ayakkabı" yazınca lokal T-Soft'taki ürünler, doğru linkleriyle öneriliyor.</span></div>
+  </div>
+
+  <!-- 6 -->
+  <div class="step">
+    <div class="step-head"><span class="num">06</span><div><h3>Sepet aksiyonlarını tarayıcıda çalıştır</h3><p>Widget mağazanın kendi sayfasında çalıştığı için müşterinin oturumuyla sepete ekleme yapabilir.</p></div></div>
+    <ul class="tasks">
+      <li class="task"><label><input type="checkbox" id="t6a"><span>Önce Network sekmesini incele: mağazada "Sepete ekle"ye bas ve giden isteği kaydet. Teman OS2 mi V5 mi, not al.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t6b"><span>Sayfada temanın <code>addToCart</code> fonksiyonu varsa onu kullan; header'daki sepet sayacı da güncellenir. Yoksa isteği doğrudan kendin at (örnek aşağıda).</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t6c"><span>Dönen <code>status</code> değerlerini ele al: <code>1</code> başarılı; <code>0</code> ya da <code>-1</code> hata (stok, adet sınırı); <code>2</code> yönlendirme; <code>3</code> popup; <code>-2</code> önce konum seçilmeli.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t6d"><span>Sepeti görmek için <code>GET /srv/service/cart/load</code> kullan. Bir ürünü çıkarmak için <code>GET /srv/service/cart/delete/{CART_ID}</code> kullan.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t6e"><span>Aksiyonun sonucunu chat'e yaz ("Sepete eklendi" ya da hata mesajı). Sonraki mesajda güncel sepet bilgisi <code>context</code> ile backend'e gitsin.</span></label></li>
+    </ul>
+    <div class="codebox"><pre><code>async function addToCartAction({ product_id, variant_id = 0, quantity = 1 }) {
+  const fd = new FormData();
+  fd.append('productId', product_id);
+  fd.append('variantId', variant_id);
+  fd.append('quantity', quantity);
+  fd.append('csrfToken', typeof CART_CSRF_TOKEN !== 'undefined' ? CART_CSRF_TOKEN : '');
+  const res = await fetch('/srv/service/cart/add-to-cart', { method: 'POST', body: fd, credentials: 'same-origin' });
+  return res.json(); // { status, statusText, totalQuantity, totalPrice, ... }
+}</code></pre><button class="copy" type="button">Kopyala</button></div>
+    <div class="note"><strong>Değişkenleri okurken dikkat</strong><span><code>PAGE_TYPE</code>, <code>CART_CSRF_TOKEN</code>, <code>MEMBER_INFO</code> gibi değişkenler <code>window.*</code> özelliği değil. Doğrudan adıyla ve <code>typeof X !== 'undefined'</code> kontrolüyle oku.</span></div>
+    <div class="done-when"><strong>Bitti</strong><span>Chat'e "bunu sepete ekle" yazınca ürün gerçekten T-Soft sepetine ekleniyor, header'daki sayaç da artıyor.</span></div>
+  </div>
+
+  <!-- 7 -->
+  <div class="step">
+    <div class="step-head"><span class="num">07</span><div><h3>Lokal T-Soft'a izleme kodu olarak ekle</h3><p>Mağaza sahibinin demo gününde yapacağı işi önce lokalde sen dene.</p></div></div>
+    <ul class="tasks">
+      <li class="task"><label><input type="checkbox" id="t7a"><span>Panelde izleme kodları sayfasına git ve yeni bir kod ekle. Tip olarak <b>body</b> konumunu (tip 3) seç.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t7b"><span>Çerez onayı amacı alanını boş bırak ya da <b>functional</b> seç. Aksi halde widget, ziyaretçi çerez onayı verene kadar hiç yüklenmez.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t7c"><span>CSP ayarı açıksa ngrok domain'ini <code>Content-Security-Policy-List</code> ayarına ekle.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t7d"><span>Önce A kodunu dene. Uyarı sayfası yüzünden script yüklenmezse B kodunu (inline loader) kullan.</span></label></li>
+    </ul>
+    <div class="codebox"><pre><code>&lt;!-- A: normal --&gt;
+&lt;script src="https://&lt;ngrok&gt;.ngrok-free.app/widget/widget.js" defer&gt;&lt;/script&gt;
+
+&lt;!-- B: ngrok uyarı sayfasını atlayan loader --&gt;
+&lt;script&gt;
+fetch('https://&lt;ngrok&gt;.ngrok-free.app/widget/widget.js', { headers: { 'ngrok-skip-browser-warning': '1' } })
+  .then(function (r) { return r.text(); })
+  .then(function (code) { var s = document.createElement('script'); s.textContent = code; document.body.appendChild(s); });
+&lt;/script&gt;</code></pre><button class="copy" type="button">Kopyala</button></div>
+    <div class="note"><strong>Kayıt sırasında dikkat</strong><span>Yeni (Laravel) panel, <code>&lt;script src&gt;</code> adresinin herkese açık bir domain olmasını ve 3 saniye içinde cevap vermesini istiyor. Bu yüzden kodu kaydederken ngrok açık olmalı. <code>localhost</code> adresi kabul edilmez.</span></div>
+    <div class="done-when"><strong>Bitti</strong><span>Tüm mağaza sayfalarında chat balonu çıkıyor. Ürün sayfasında "bu ürün" diye sorulunca doğru ürün anlaşılıyor. Konsolda CORS hatası yok.</span></div>
+  </div>
+
+  <!-- 8 -->
+  <div class="step">
+    <div class="step-head"><span class="num">08</span><div><h3>Test et ve demo mağazaya taşı</h3><p>Lokalde çalışan kurulumu T-Soft demo mağazasında tekrarla.</p></div></div>
+    <ul class="tasks">
+      <li class="task"><label><input type="checkbox" id="t8a"><span>Test listesi: telefon genişliği, temanın CSS'i ile çakışma, giriş yapmış ve yapmamış kullanıcı, stokta olmayan ürün, varyantlı ürün, Ollama kapalıyken hata mesajı.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t8b"><span>Demo mağazanın adresini CORS listesine ekle ve kataloğu <code>tsoft:sync-catalog https://&lt;demo&gt;</code> ile senkronla.</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t8c"><span>Demo mağazanın paneline 07. adımdaki kodu ekle (panel erişimi Hoca'dan alınacak).</span></label></li>
+      <li class="task"><label><input type="checkbox" id="t8d"><span>Demo süresince bilgisayar açık kalmalı ve uykuya geçmemeli; Sail, Ollama ve ngrok çalışıyor olmalı. <code>caffeinate -d</code> komutu uykuyu engeller.</span></label></li>
+    </ul>
+    <div class="done-when"><strong>Bitti</strong><span>Demo mağazada bir ziyaretçi, chat üzerinden ürün bulup sepete ekleyebiliyor.</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>Başvuru kaynakları</h2>
+  <p class="section-text" style="color:var(--muted)">T-Soft kaynak kodu içindeki yollar <code>__tsoftetc2/</code> klasörüne göre yazıldı. Bir davranıştan emin değilsen önce buradaki dosyaları oku.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Konu</th><th>Dosya</th></tr></thead>
+    <tbody>
+      <tr><td>Sepet endpoint'leri</td><td><code>system/controller/Service/Cart.php</code> (<code>addToCart</code>, <code>load</code>, <code>delete</code>)</td></tr>
+      <tr><td>Temadaki sepet fonksiyonu</td><td><code>theme/v5/js/general.js</code> (<code>addToCart</code>, <code>Cart.*</code>)</td></tr>
+      <tr><td>Sepet CSRF kontrolü</td><td><code>system/library/CsrfValidation.php</code></td></tr>
+      <tr><td>Sayfadaki global değişkenler</td><td><code>resources/layout/global-variables.twig</code>, <code>system/storefront/app/Service/Page/SettingHelper.php</code></td></tr>
+      <tr><td>İzleme kodunun sayfaya basılması</td><td><code>system/storefront/app/Service/Page/Traits/PageJsTraits.php</code></td></tr>
+      <tr><td>Script adresi kontrolü</td><td><code>api/app/Rules/Config/TrackingCode/AllowedExternalScriptRule.php</code></td></tr>
+      <tr><td>Çerez onayı ile sarmalama</td><td><code>system/storefront/app/Service/User/ConsentWrapper.php</code></td></tr>
+      <tr><td>Vitrin API rotaları</td><td><code>api/routes/api/storefront/jsonapi-2026-01.php</code></td></tr>
+      <tr><td>Ürün feed'leri</td><td><code>xml/openai.php</code>, <code>xml/googleshopping.com.php</code></td></tr>
+      <tr><td>Chatbot araçları (bizim proje)</td><td><code>backend/app/Services/ChatTools.php</code>, <code>backend/app/Services/OllamaClient.php</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Hoca'ya sorulacaklar</h2>
+  <ol class="plain">
+    <li>Demo mağazanın adresi ne, panel erişimini kim verecek?</li>
+    <li>Demo mağaza hangi temayı kullanıyor, OS2 mi V5 mi?</li>
+    <li>Demo mağazada vitrin API'si (<code>/api/v3/storefront/…</code>) açık mı?</li>
+    <li>CSP ayarı açık mı?</li>
+    <li>Sepete ekleme doğrudan mı yapılsın, yoksa chat'te önce kullanıcıdan onay mı alınsın?</li>
+    <li>Demodan sonra kalıcı bir sunucuya geçilecek mi? ngrok yalnızca demo için bir çözüm.</li>
+  </ol>
+</section>
+
+<footer>Tahmin ederek ilerleme: bir davranıştan emin değilsen T-Soft kaynak kodunu oku ya da Network sekmesinde doğrula. T-Soft reposunda kod değiştirmiyoruz; tüm değişiklikler <code>tsoftproje</code> içinde.</footer>
+</div>
+
+<script>
+(function(){
+  var KEY='tsoft-chatbot-roadmap-tasks';
+  var boxes=[].slice.call(document.querySelectorAll('.task input'));
+  var saved={};
+  try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){saved={};}
+  function update(){
+    var n=boxes.filter(function(b){return b.checked;}).length;
+    document.getElementById('progress').textContent=n+' / '+boxes.length+' görev tamamlandı';
+  }
+  boxes.forEach(function(b){
+    if(saved[b.id])b.checked=true;
+    b.addEventListener('change',function(){
+      saved[b.id]=b.checked;
+      try{localStorage.setItem(KEY,JSON.stringify(saved));}catch(e){}
+      update();
+    });
+  });
+  update();
+  document.querySelectorAll('.copy').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var code=btn.parentNode.querySelector('code');
+      var text=code.innerText;
+      function done(){btn.textContent='Kopyalandı';setTimeout(function(){btn.textContent='Kopyala';},1500);}
+      function fallback(){var r=document.createRange();r.selectNodeContents(code);var s=window.getSelection();s.removeAllRanges();s.addRange(r);btn.textContent='Seçildi';}
+      try{navigator.clipboard.writeText(text).then(done,fallback);}catch(e){fallback();}
+    });
+  });
+})();
+</script>
+
+</html>

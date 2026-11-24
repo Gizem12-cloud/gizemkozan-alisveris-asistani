@@ -1,0 +1,1186 @@
+{
+  "color_options": ["Renk"],
+  "categories": [
+    {"id": "kadin", "name": "Kadın", "parent": null},
+    {"id": "kadin-ust-giyim", "name": "Üst Giyim", "parent": "kadin"},
+    {"id": "kadin-ust-giyim-tisort", "name": "Tişört", "parent": "kadin-ust-giyim"},
+    {"id": "kadin-ust-giyim-gomlek", "name": "Gömlek", "parent": "kadin-ust-giyim"},
+    {"id": "kadin-ust-giyim-kazak", "name": "Kazak", "parent": "kadin-ust-giyim"},
+    {"id": "kadin-ust-giyim-bluz", "name": "Bluz", "parent": "kadin-ust-giyim"},
+    {"id": "kadin-alt-giyim", "name": "Alt Giyim", "parent": "kadin"},
+    {"id": "kadin-alt-giyim-pantolon", "name": "Pantolon", "parent": "kadin-alt-giyim"},
+    {"id": "kadin-alt-giyim-etek", "name": "Etek", "parent": "kadin-alt-giyim"},
+    {"id": "kadin-dis-giyim", "name": "Dış Giyim", "parent": "kadin"},
+    {"id": "kadin-dis-giyim-mont", "name": "Mont", "parent": "kadin-dis-giyim"},
+    {"id": "kadin-dis-giyim-ceket", "name": "Ceket", "parent": "kadin-dis-giyim"},
+    {"id": "kadin-ayakkabi", "name": "Ayakkabı", "parent": "kadin"},
+    {"id": "kadin-ayakkabi-spor-ayakkabi", "name": "Spor Ayakkabı", "parent": "kadin-ayakkabi"},
+    {"id": "kadin-ayakkabi-bot", "name": "Bot", "parent": "kadin-ayakkabi"},
+    {"id": "erkek", "name": "Erkek", "parent": null},
+    {"id": "erkek-ust-giyim", "name": "Üst Giyim", "parent": "erkek"},
+    {"id": "erkek-ust-giyim-tisort", "name": "Tişört", "parent": "erkek-ust-giyim"},
+    {"id": "erkek-ust-giyim-gomlek", "name": "Gömlek", "parent": "erkek-ust-giyim"},
+    {"id": "erkek-ust-giyim-kazak", "name": "Kazak", "parent": "erkek-ust-giyim"},
+    {"id": "erkek-alt-giyim", "name": "Alt Giyim", "parent": "erkek"},
+    {"id": "erkek-alt-giyim-pantolon", "name": "Pantolon", "parent": "erkek-alt-giyim"},
+    {"id": "erkek-alt-giyim-sort", "name": "Şort", "parent": "erkek-alt-giyim"},
+    {"id": "erkek-dis-giyim", "name": "Dış Giyim", "parent": "erkek"},
+    {"id": "erkek-dis-giyim-mont", "name": "Mont", "parent": "erkek-dis-giyim"},
+    {"id": "erkek-ayakkabi", "name": "Ayakkabı", "parent": "erkek"},
+    {"id": "erkek-ayakkabi-spor-ayakkabi", "name": "Spor Ayakkabı", "parent": "erkek-ayakkabi"},
+    {"id": "aksesuar", "name": "Aksesuar", "parent": null},
+    {"id": "aksesuar-canta", "name": "Çanta", "parent": "aksesuar"},
+    {"id": "aksesuar-sapka", "name": "Şapka", "parent": "aksesuar"}
+  ],
+  "products": [
+    {
+      "id": "LN-0001",
+      "name": "Lina Kadın Basic Pamuklu Tişört",
+      "category": "kadin-ust-giyim-tisort",
+      "brand": "Lina",
+      "price": "299.90",
+      "variants": [
+        {"id": "LN-0001-BYZ-XS", "options": {"Renk": "Beyaz", "Beden": "XS"}, "stock": 29},
+        {"id": "LN-0001-BYZ-S", "options": {"Renk": "Beyaz", "Beden": "S"}, "stock": 8},
+        {"id": "LN-0001-BYZ-M", "options": {"Renk": "Beyaz", "Beden": "M"}, "stock": 34},
+        {"id": "LN-0001-BYZ-L", "options": {"Renk": "Beyaz", "Beden": "L"}, "stock": 34},
+        {"id": "LN-0001-BYZ-XL", "options": {"Renk": "Beyaz", "Beden": "XL"}, "stock": 36}
+      ]
+    },
+    {
+      "id": "LN-0002",
+      "name": "Lina Kadın Oversize Baskılı Tişört",
+      "category": "kadin-ust-giyim-tisort",
+      "brand": "Lina",
+      "price": "449.90",
+      "variants": [
+        {"id": "LN-0002-SYH-XS", "options": {"Renk": "Siyah", "Beden": "XS"}, "stock": 38},
+        {"id": "LN-0002-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 33},
+        {"id": "LN-0002-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 37},
+        {"id": "LN-0002-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 0},
+        {"id": "LN-0002-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 11},
+        {"id": "LN-0002-BYZ-XS", "options": {"Renk": "Beyaz", "Beden": "XS"}, "stock": 29},
+        {"id": "LN-0002-BYZ-S", "options": {"Renk": "Beyaz", "Beden": "S"}, "stock": 9},
+        {"id": "LN-0002-BYZ-M", "options": {"Renk": "Beyaz", "Beden": "M"}, "stock": 1},
+        {"id": "LN-0002-BYZ-L", "options": {"Renk": "Beyaz", "Beden": "L"}, "stock": 12},
+        {"id": "LN-0002-BYZ-XL", "options": {"Renk": "Beyaz", "Beden": "XL"}, "stock": 36},
+        {"id": "LN-0002-GRI-XS", "options": {"Renk": "Gri", "Beden": "XS"}, "stock": 0},
+        {"id": "LN-0002-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 25},
+        {"id": "LN-0002-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 32},
+        {"id": "LN-0002-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 25},
+        {"id": "LN-0002-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 16}
+      ]
+    },
+    {
+      "id": "LN-0003",
+      "name": "Lina Kadın V Yaka Modal Tişört",
+      "category": "kadin-ust-giyim-tisort",
+      "brand": "Lina",
+      "price": "379.90",
+      "variants": [
+        {"id": "LN-0003-SAR-XS", "options": {"Renk": "Sarı", "Beden": "XS"}, "stock": 23},
+        {"id": "LN-0003-SAR-S", "options": {"Renk": "Sarı", "Beden": "S"}, "stock": 21},
+        {"id": "LN-0003-SAR-M", "options": {"Renk": "Sarı", "Beden": "M"}, "stock": 24},
+        {"id": "LN-0003-SAR-L", "options": {"Renk": "Sarı", "Beden": "L"}, "stock": 0},
+        {"id": "LN-0003-SAR-XL", "options": {"Renk": "Sarı", "Beden": "XL"}, "stock": 37}
+      ]
+    },
+    {
+      "id": "MV-0001",
+      "name": "Mavera Kadın Crop Spor Tişört",
+      "category": "kadin-ust-giyim-tisort",
+      "brand": "Mavera",
+      "price": "329.90",
+      "variants": [
+        {"id": "MV-0001-SYH-XS", "options": {"Renk": "Siyah", "Beden": "XS"}, "stock": 37},
+        {"id": "MV-0001-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 23},
+        {"id": "MV-0001-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 25},
+        {"id": "MV-0001-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 0},
+        {"id": "MV-0001-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 20},
+        {"id": "MV-0001-MOR-XS", "options": {"Renk": "Mor", "Beden": "XS"}, "stock": 28},
+        {"id": "MV-0001-MOR-S", "options": {"Renk": "Mor", "Beden": "S"}, "stock": 30},
+        {"id": "MV-0001-MOR-M", "options": {"Renk": "Mor", "Beden": "M"}, "stock": 0},
+        {"id": "MV-0001-MOR-L", "options": {"Renk": "Mor", "Beden": "L"}, "stock": 1},
+        {"id": "MV-0001-MOR-XL", "options": {"Renk": "Mor", "Beden": "XL"}, "stock": 32}
+      ]
+    },
+    {
+      "id": "MV-0002",
+      "name": "Mavera Kadın Çizgili Uzun Kollu Tişört",
+      "category": "kadin-ust-giyim-tisort",
+      "brand": "Mavera",
+      "price": "419.90",
+      "variants": [
+        {"id": "MV-0002-LCV-XS", "options": {"Renk": "Lacivert", "Beden": "XS"}, "stock": 23},
+        {"id": "MV-0002-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 8},
+        {"id": "MV-0002-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 22},
+        {"id": "MV-0002-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 0},
+        {"id": "MV-0002-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 10}
+      ]
+    },
+    {
+      "id": "LN-0004",
+      "name": "Lina Kadın Keten Oversize Gömlek",
+      "category": "kadin-ust-giyim-gomlek",
+      "brand": "Lina",
+      "price": "899.90",
+      "variants": [
+        {"id": "LN-0004-KRE-XS", "options": {"Renk": "Krem", "Beden": "XS"}, "stock": 0},
+        {"id": "LN-0004-KRE-S", "options": {"Renk": "Krem", "Beden": "S"}, "stock": 10},
+        {"id": "LN-0004-KRE-M", "options": {"Renk": "Krem", "Beden": "M"}, "stock": 0},
+        {"id": "LN-0004-KRE-L", "options": {"Renk": "Krem", "Beden": "L"}, "stock": 0},
+        {"id": "LN-0004-KRE-XL", "options": {"Renk": "Krem", "Beden": "XL"}, "stock": 5}
+      ]
+    },
+    {
+      "id": "LN-0005",
+      "name": "Lina Kadın Saten Uzun Kollu Gömlek",
+      "category": "kadin-ust-giyim-gomlek",
+      "brand": "Lina",
+      "price": "749.90",
+      "variants": [
+        {"id": "LN-0005-BYZ-XS", "options": {"Renk": "Beyaz", "Beden": "XS"}, "stock": 29},
+        {"id": "LN-0005-BYZ-S", "options": {"Renk": "Beyaz", "Beden": "S"}, "stock": 33},
+        {"id": "LN-0005-BYZ-M", "options": {"Renk": "Beyaz", "Beden": "M"}, "stock": 0},
+        {"id": "LN-0005-BYZ-L", "options": {"Renk": "Beyaz", "Beden": "L"}, "stock": 40},
+        {"id": "LN-0005-BYZ-XL", "options": {"Renk": "Beyaz", "Beden": "XL"}, "stock": 33},
+        {"id": "LN-0005-MOR-XS", "options": {"Renk": "Mor", "Beden": "XS"}, "stock": 2},
+        {"id": "LN-0005-MOR-S", "options": {"Renk": "Mor", "Beden": "S"}, "stock": 7},
+        {"id": "LN-0005-MOR-M", "options": {"Renk": "Mor", "Beden": "M"}, "stock": 1},
+        {"id": "LN-0005-MOR-L", "options": {"Renk": "Mor", "Beden": "L"}, "stock": 8},
+        {"id": "LN-0005-MOR-XL", "options": {"Renk": "Mor", "Beden": "XL"}, "stock": 29}
+      ]
+    },
+    {
+      "id": "MV-0003",
+      "name": "Mavera Kadın Kareli Flanel Gömlek",
+      "category": "kadin-ust-giyim-gomlek",
+      "brand": "Mavera",
+      "price": "649.90",
+      "variants": [
+        {"id": "MV-0003-KRZ-XS", "options": {"Renk": "Kırmızı", "Beden": "XS"}, "stock": 15},
+        {"id": "MV-0003-KRZ-S", "options": {"Renk": "Kırmızı", "Beden": "S"}, "stock": 32},
+        {"id": "MV-0003-KRZ-M", "options": {"Renk": "Kırmızı", "Beden": "M"}, "stock": 26},
+        {"id": "MV-0003-KRZ-L", "options": {"Renk": "Kırmızı", "Beden": "L"}, "stock": 0},
+        {"id": "MV-0003-KRZ-XL", "options": {"Renk": "Kırmızı", "Beden": "XL"}, "stock": 24},
+        {"id": "MV-0003-LCV-XS", "options": {"Renk": "Lacivert", "Beden": "XS"}, "stock": 38},
+        {"id": "MV-0003-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 8},
+        {"id": "MV-0003-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 0},
+        {"id": "MV-0003-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 15},
+        {"id": "MV-0003-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 38}
+      ]
+    },
+    {
+      "id": "LN-0006",
+      "name": "Lina Kadın Poplin Klasik Gömlek",
+      "category": "kadin-ust-giyim-gomlek",
+      "brand": "Lina",
+      "price": "599.90",
+      "variants": [
+        {"id": "LN-0006-MAV-XS", "options": {"Renk": "Mavi", "Beden": "XS"}, "stock": 29},
+        {"id": "LN-0006-MAV-S", "options": {"Renk": "Mavi", "Beden": "S"}, "stock": 19},
+        {"id": "LN-0006-MAV-M", "options": {"Renk": "Mavi", "Beden": "M"}, "stock": 0},
+        {"id": "LN-0006-MAV-L", "options": {"Renk": "Mavi", "Beden": "L"}, "stock": 3},
+        {"id": "LN-0006-MAV-XL", "options": {"Renk": "Mavi", "Beden": "XL"}, "stock": 39}
+      ]
+    },
+    {
+      "id": "LN-0007",
+      "name": "Lina Kadın Balıkçı Yaka Triko Kazak",
+      "category": "kadin-ust-giyim-kazak",
+      "brand": "Lina",
+      "price": "849.90",
+      "variants": [
+        {"id": "LN-0007-BEJ-XS", "options": {"Renk": "Bej", "Beden": "XS"}, "stock": 29},
+        {"id": "LN-0007-BEJ-S", "options": {"Renk": "Bej", "Beden": "S"}, "stock": 0},
+        {"id": "LN-0007-BEJ-M", "options": {"Renk": "Bej", "Beden": "M"}, "stock": 26},
+        {"id": "LN-0007-BEJ-L", "options": {"Renk": "Bej", "Beden": "L"}, "stock": 10},
+        {"id": "LN-0007-BEJ-XL", "options": {"Renk": "Bej", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "LN-0008",
+      "name": "Lina Kadın Örgü Desenli Kazak",
+      "category": "kadin-ust-giyim-kazak",
+      "brand": "Lina",
+      "price": "999.90",
+      "variants": [
+        {"id": "LN-0008-KRE-XS", "options": {"Renk": "Krem", "Beden": "XS"}, "stock": 23},
+        {"id": "LN-0008-KRE-S", "options": {"Renk": "Krem", "Beden": "S"}, "stock": 15},
+        {"id": "LN-0008-KRE-M", "options": {"Renk": "Krem", "Beden": "M"}, "stock": 31},
+        {"id": "LN-0008-KRE-L", "options": {"Renk": "Krem", "Beden": "L"}, "stock": 23},
+        {"id": "LN-0008-KRE-XL", "options": {"Renk": "Krem", "Beden": "XL"}, "stock": 24},
+        {"id": "LN-0008-KHV-XS", "options": {"Renk": "Kahverengi", "Beden": "XS"}, "stock": 37},
+        {"id": "LN-0008-KHV-S", "options": {"Renk": "Kahverengi", "Beden": "S"}, "stock": 31},
+        {"id": "LN-0008-KHV-M", "options": {"Renk": "Kahverengi", "Beden": "M"}, "stock": 31},
+        {"id": "LN-0008-KHV-L", "options": {"Renk": "Kahverengi", "Beden": "L"}, "stock": 39},
+        {"id": "LN-0008-KHV-XL", "options": {"Renk": "Kahverengi", "Beden": "XL"}, "stock": 23}
+      ]
+    },
+    {
+      "id": "MV-0004",
+      "name": "Mavera Kadın Yün Karışımlı Oversize Kazak",
+      "category": "kadin-ust-giyim-kazak",
+      "brand": "Mavera",
+      "price": "1149.90",
+      "variants": [
+        {"id": "MV-0004-YSL-XS", "options": {"Renk": "Yeşil", "Beden": "XS"}, "stock": 29},
+        {"id": "MV-0004-YSL-S", "options": {"Renk": "Yeşil", "Beden": "S"}, "stock": 29},
+        {"id": "MV-0004-YSL-M", "options": {"Renk": "Yeşil", "Beden": "M"}, "stock": 6},
+        {"id": "MV-0004-YSL-L", "options": {"Renk": "Yeşil", "Beden": "L"}, "stock": 0},
+        {"id": "MV-0004-YSL-XL", "options": {"Renk": "Yeşil", "Beden": "XL"}, "stock": 32}
+      ]
+    },
+    {
+      "id": "LN-0009",
+      "name": "Lina Kadın Kaşmir Dokulu Bisiklet Yaka Kazak",
+      "category": "kadin-ust-giyim-kazak",
+      "brand": "Lina",
+      "price": "1299.90",
+      "variants": [
+        {"id": "LN-0009-MOR-XS", "options": {"Renk": "Mor", "Beden": "XS"}, "stock": 23},
+        {"id": "LN-0009-MOR-S", "options": {"Renk": "Mor", "Beden": "S"}, "stock": 29},
+        {"id": "LN-0009-MOR-M", "options": {"Renk": "Mor", "Beden": "M"}, "stock": 37},
+        {"id": "LN-0009-MOR-L", "options": {"Renk": "Mor", "Beden": "L"}, "stock": 31},
+        {"id": "LN-0009-MOR-XL", "options": {"Renk": "Mor", "Beden": "XL"}, "stock": 8}
+      ]
+    },
+    {
+      "id": "LN-0010",
+      "name": "Lina Kadın Fırfırlı Şifon Bluz",
+      "category": "kadin-ust-giyim-bluz",
+      "brand": "Lina",
+      "price": "549.90",
+      "variants": [
+        {"id": "LN-0010-KRE-XS", "options": {"Renk": "Krem", "Beden": "XS"}, "stock": 13},
+        {"id": "LN-0010-KRE-S", "options": {"Renk": "Krem", "Beden": "S"}, "stock": 8},
+        {"id": "LN-0010-KRE-M", "options": {"Renk": "Krem", "Beden": "M"}, "stock": 0},
+        {"id": "LN-0010-KRE-L", "options": {"Renk": "Krem", "Beden": "L"}, "stock": 28},
+        {"id": "LN-0010-KRE-XL", "options": {"Renk": "Krem", "Beden": "XL"}, "stock": 30}
+      ]
+    },
+    {
+      "id": "LN-0011",
+      "name": "Lina Kadın Fiyonk Yakalı Bluz",
+      "category": "kadin-ust-giyim-bluz",
+      "brand": "Lina",
+      "price": "499.90",
+      "variants": [
+        {"id": "LN-0011-BYZ-XS", "options": {"Renk": "Beyaz", "Beden": "XS"}, "stock": 30},
+        {"id": "LN-0011-BYZ-S", "options": {"Renk": "Beyaz", "Beden": "S"}, "stock": 35},
+        {"id": "LN-0011-BYZ-M", "options": {"Renk": "Beyaz", "Beden": "M"}, "stock": 30},
+        {"id": "LN-0011-BYZ-L", "options": {"Renk": "Beyaz", "Beden": "L"}, "stock": 28},
+        {"id": "LN-0011-BYZ-XL", "options": {"Renk": "Beyaz", "Beden": "XL"}, "stock": 26},
+        {"id": "LN-0011-SYH-XS", "options": {"Renk": "Siyah", "Beden": "XS"}, "stock": 39},
+        {"id": "LN-0011-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 28},
+        {"id": "LN-0011-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 15},
+        {"id": "LN-0011-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 22},
+        {"id": "LN-0011-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 36}
+      ]
+    },
+    {
+      "id": "MV-0005",
+      "name": "Mavera Kadın Desenli Viskon Bluz",
+      "category": "kadin-ust-giyim-bluz",
+      "brand": "Mavera",
+      "price": "459.90",
+      "variants": [
+        {"id": "MV-0005-SAR-XS", "options": {"Renk": "Sarı", "Beden": "XS"}, "stock": 36},
+        {"id": "MV-0005-SAR-S", "options": {"Renk": "Sarı", "Beden": "S"}, "stock": 15},
+        {"id": "MV-0005-SAR-M", "options": {"Renk": "Sarı", "Beden": "M"}, "stock": 27},
+        {"id": "MV-0005-SAR-L", "options": {"Renk": "Sarı", "Beden": "L"}, "stock": 20},
+        {"id": "MV-0005-SAR-XL", "options": {"Renk": "Sarı", "Beden": "XL"}, "stock": 12}
+      ]
+    },
+    {
+      "id": "LN-0012",
+      "name": "Lina Kadın Kolsuz Saten Bluz",
+      "category": "kadin-ust-giyim-bluz",
+      "brand": "Lina",
+      "price": "429.90",
+      "variants": [
+        {"id": "LN-0012-KRZ-XS", "options": {"Renk": "Kırmızı", "Beden": "XS"}, "stock": 27},
+        {"id": "LN-0012-KRZ-S", "options": {"Renk": "Kırmızı", "Beden": "S"}, "stock": 16},
+        {"id": "LN-0012-KRZ-M", "options": {"Renk": "Kırmızı", "Beden": "M"}, "stock": 35},
+        {"id": "LN-0012-KRZ-L", "options": {"Renk": "Kırmızı", "Beden": "L"}, "stock": 23},
+        {"id": "LN-0012-KRZ-XL", "options": {"Renk": "Kırmızı", "Beden": "XL"}, "stock": 5}
+      ]
+    },
+    {
+      "id": "LN-0013",
+      "name": "Lina Kadın Yüksek Bel Palazzo Pantolon",
+      "category": "kadin-alt-giyim-pantolon",
+      "brand": "Lina",
+      "price": "899.90",
+      "variants": [
+        {"id": "LN-0013-SYH-XS", "options": {"Renk": "Siyah", "Beden": "XS"}, "stock": 37},
+        {"id": "LN-0013-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 30},
+        {"id": "LN-0013-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 0},
+        {"id": "LN-0013-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 33},
+        {"id": "LN-0013-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "LN-0014",
+      "name": "Lina Kadın Kumaş Kalem Pantolon",
+      "category": "kadin-alt-giyim-pantolon",
+      "brand": "Lina",
+      "price": "799.90",
+      "variants": [
+        {"id": "LN-0014-SYH-XS", "options": {"Renk": "Siyah", "Beden": "XS"}, "stock": 0},
+        {"id": "LN-0014-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 28},
+        {"id": "LN-0014-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 23},
+        {"id": "LN-0014-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 2},
+        {"id": "LN-0014-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 25},
+        {"id": "LN-0014-LCV-XS", "options": {"Renk": "Lacivert", "Beden": "XS"}, "stock": 28},
+        {"id": "LN-0014-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 0},
+        {"id": "LN-0014-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 11},
+        {"id": "LN-0014-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 27},
+        {"id": "LN-0014-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 30},
+        {"id": "LN-0014-GRI-XS", "options": {"Renk": "Gri", "Beden": "XS"}, "stock": 12},
+        {"id": "LN-0014-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 21},
+        {"id": "LN-0014-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 20},
+        {"id": "LN-0014-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 32},
+        {"id": "LN-0014-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 18}
+      ]
+    },
+    {
+      "id": "MV-0006",
+      "name": "Mavera Kadın Kargo Cepli Pantolon",
+      "category": "kadin-alt-giyim-pantolon",
+      "brand": "Mavera",
+      "price": "949.90",
+      "variants": [
+        {"id": "MV-0006-YSL-XS", "options": {"Renk": "Yeşil", "Beden": "XS"}, "stock": 35},
+        {"id": "MV-0006-YSL-S", "options": {"Renk": "Yeşil", "Beden": "S"}, "stock": 3},
+        {"id": "MV-0006-YSL-M", "options": {"Renk": "Yeşil", "Beden": "M"}, "stock": 4},
+        {"id": "MV-0006-YSL-L", "options": {"Renk": "Yeşil", "Beden": "L"}, "stock": 31},
+        {"id": "MV-0006-YSL-XL", "options": {"Renk": "Yeşil", "Beden": "XL"}, "stock": 15}
+      ]
+    },
+    {
+      "id": "LN-0015",
+      "name": "Lina Kadın Bol Paça Keten Pantolon",
+      "category": "kadin-alt-giyim-pantolon",
+      "brand": "Lina",
+      "price": "849.90",
+      "variants": [
+        {"id": "LN-0015-BEJ-XS", "options": {"Renk": "Bej", "Beden": "XS"}, "stock": 4},
+        {"id": "LN-0015-BEJ-S", "options": {"Renk": "Bej", "Beden": "S"}, "stock": 14},
+        {"id": "LN-0015-BEJ-M", "options": {"Renk": "Bej", "Beden": "M"}, "stock": 24},
+        {"id": "LN-0015-BEJ-L", "options": {"Renk": "Bej", "Beden": "L"}, "stock": 26},
+        {"id": "LN-0015-BEJ-XL", "options": {"Renk": "Bej", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "LN-0016",
+      "name": "Lina Kadın Pileli Midi Etek",
+      "category": "kadin-alt-giyim-etek",
+      "brand": "Lina",
+      "price": "699.90",
+      "variants": [
+        {"id": "LN-0016-KHV-XS", "options": {"Renk": "Kahverengi", "Beden": "XS"}, "stock": 26},
+        {"id": "LN-0016-KHV-S", "options": {"Renk": "Kahverengi", "Beden": "S"}, "stock": 21},
+        {"id": "LN-0016-KHV-M", "options": {"Renk": "Kahverengi", "Beden": "M"}, "stock": 40},
+        {"id": "LN-0016-KHV-L", "options": {"Renk": "Kahverengi", "Beden": "L"}, "stock": 19},
+        {"id": "LN-0016-KHV-XL", "options": {"Renk": "Kahverengi", "Beden": "XL"}, "stock": 40}
+      ]
+    },
+    {
+      "id": "LN-0017",
+      "name": "Lina Kadın Kalem Mini Etek",
+      "category": "kadin-alt-giyim-etek",
+      "brand": "Lina",
+      "price": "549.90",
+      "variants": [
+        {"id": "LN-0017-SYH-XS", "options": {"Renk": "Siyah", "Beden": "XS"}, "stock": 36},
+        {"id": "LN-0017-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 6},
+        {"id": "LN-0017-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 13},
+        {"id": "LN-0017-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 28},
+        {"id": "LN-0017-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 27},
+        {"id": "LN-0017-BEJ-XS", "options": {"Renk": "Bej", "Beden": "XS"}, "stock": 24},
+        {"id": "LN-0017-BEJ-S", "options": {"Renk": "Bej", "Beden": "S"}, "stock": 28},
+        {"id": "LN-0017-BEJ-M", "options": {"Renk": "Bej", "Beden": "M"}, "stock": 6},
+        {"id": "LN-0017-BEJ-L", "options": {"Renk": "Bej", "Beden": "L"}, "stock": 10},
+        {"id": "LN-0017-BEJ-XL", "options": {"Renk": "Bej", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "MV-0007",
+      "name": "Mavera Kadın Deri Görünümlü Etek",
+      "category": "kadin-alt-giyim-etek",
+      "brand": "Mavera",
+      "price": "799.90",
+      "variants": [
+        {"id": "MV-0007-SYH-XS", "options": {"Renk": "Siyah", "Beden": "XS"}, "stock": 0},
+        {"id": "MV-0007-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 0},
+        {"id": "MV-0007-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 27},
+        {"id": "MV-0007-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 31},
+        {"id": "MV-0007-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 37}
+      ]
+    },
+    {
+      "id": "KZ-0001",
+      "name": "Kuzey Kadın Su Geçirmez Kapüşonlu Mont",
+      "category": "kadin-dis-giyim-mont",
+      "brand": "Kuzey",
+      "price": "3299.90",
+      "variants": [
+        {"id": "KZ-0001-SYH-XS", "options": {"Renk": "Siyah", "Beden": "XS"}, "stock": 24},
+        {"id": "KZ-0001-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 22},
+        {"id": "KZ-0001-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 22},
+        {"id": "KZ-0001-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 9},
+        {"id": "KZ-0001-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 7, "price": "3499.90"},
+        {"id": "KZ-0001-LCV-XS", "options": {"Renk": "Lacivert", "Beden": "XS"}, "stock": 24},
+        {"id": "KZ-0001-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 7},
+        {"id": "KZ-0001-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 10},
+        {"id": "KZ-0001-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 7},
+        {"id": "KZ-0001-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 0, "price": "3499.90"}
+      ]
+    },
+    {
+      "id": "KZ-0002",
+      "name": "Kuzey Kadın Şişme Uzun Mont",
+      "category": "kadin-dis-giyim-mont",
+      "brand": "Kuzey",
+      "price": "4299.90",
+      "variants": [
+        {"id": "KZ-0002-BEJ-XS", "options": {"Renk": "Bej", "Beden": "XS"}, "stock": 30},
+        {"id": "KZ-0002-BEJ-S", "options": {"Renk": "Bej", "Beden": "S"}, "stock": 0},
+        {"id": "KZ-0002-BEJ-M", "options": {"Renk": "Bej", "Beden": "M"}, "stock": 14},
+        {"id": "KZ-0002-BEJ-L", "options": {"Renk": "Bej", "Beden": "L"}, "stock": 36},
+        {"id": "KZ-0002-BEJ-XL", "options": {"Renk": "Bej", "Beden": "XL"}, "stock": 24}
+      ]
+    },
+    {
+      "id": "LN-0018",
+      "name": "Lina Kadın Kısa Puf Mont",
+      "category": "kadin-dis-giyim-mont",
+      "brand": "Lina",
+      "price": "2499.90",
+      "variants": [
+        {"id": "LN-0018-MOR-XS", "options": {"Renk": "Mor", "Beden": "XS"}, "stock": 22},
+        {"id": "LN-0018-MOR-S", "options": {"Renk": "Mor", "Beden": "S"}, "stock": 9},
+        {"id": "LN-0018-MOR-M", "options": {"Renk": "Mor", "Beden": "M"}, "stock": 0},
+        {"id": "LN-0018-MOR-L", "options": {"Renk": "Mor", "Beden": "L"}, "stock": 36},
+        {"id": "LN-0018-MOR-XL", "options": {"Renk": "Mor", "Beden": "XL"}, "stock": 39}
+      ]
+    },
+    {
+      "id": "MV-0008",
+      "name": "Mavera Kadın Hafif Rüzgarlık Mont",
+      "category": "kadin-dis-giyim-mont",
+      "brand": "Mavera",
+      "price": "1799.90",
+      "variants": [
+        {"id": "MV-0008-KRZ-XS", "options": {"Renk": "Kırmızı", "Beden": "XS"}, "stock": 0},
+        {"id": "MV-0008-KRZ-S", "options": {"Renk": "Kırmızı", "Beden": "S"}, "stock": 0},
+        {"id": "MV-0008-KRZ-M", "options": {"Renk": "Kırmızı", "Beden": "M"}, "stock": 0},
+        {"id": "MV-0008-KRZ-L", "options": {"Renk": "Kırmızı", "Beden": "L"}, "stock": 0},
+        {"id": "MV-0008-KRZ-XL", "options": {"Renk": "Kırmızı", "Beden": "XL"}, "stock": 0},
+        {"id": "MV-0008-GRI-XS", "options": {"Renk": "Gri", "Beden": "XS"}, "stock": 0},
+        {"id": "MV-0008-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 0},
+        {"id": "MV-0008-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 0},
+        {"id": "MV-0008-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 0},
+        {"id": "MV-0008-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "KZ-0003",
+      "name": "Kuzey Kadın Polar Ceket",
+      "category": "kadin-dis-giyim-ceket",
+      "brand": "Kuzey",
+      "price": "1299.90",
+      "variants": [
+        {"id": "KZ-0003-GRI-XS", "options": {"Renk": "Gri", "Beden": "XS"}, "stock": 0},
+        {"id": "KZ-0003-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 24},
+        {"id": "KZ-0003-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 16},
+        {"id": "KZ-0003-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 30},
+        {"id": "KZ-0003-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 37},
+        {"id": "KZ-0003-LCV-XS", "options": {"Renk": "Lacivert", "Beden": "XS"}, "stock": 30},
+        {"id": "KZ-0003-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 33},
+        {"id": "KZ-0003-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 2},
+        {"id": "KZ-0003-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 0},
+        {"id": "KZ-0003-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 22}
+      ]
+    },
+    {
+      "id": "LN-0019",
+      "name": "Lina Kadın Kruvaze Blazer Ceket",
+      "category": "kadin-dis-giyim-ceket",
+      "brand": "Lina",
+      "price": "2199.90",
+      "variants": [
+        {"id": "LN-0019-KRE-XS", "options": {"Renk": "Krem", "Beden": "XS"}, "stock": 0},
+        {"id": "LN-0019-KRE-S", "options": {"Renk": "Krem", "Beden": "S"}, "stock": 39},
+        {"id": "LN-0019-KRE-M", "options": {"Renk": "Krem", "Beden": "M"}, "stock": 0},
+        {"id": "LN-0019-KRE-L", "options": {"Renk": "Krem", "Beden": "L"}, "stock": 2},
+        {"id": "LN-0019-KRE-XL", "options": {"Renk": "Krem", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "LN-0020",
+      "name": "Lina Kadın Tüvit Ceket",
+      "category": "kadin-dis-giyim-ceket",
+      "brand": "Lina",
+      "price": "2699.90",
+      "variants": [
+        {"id": "LN-0020-BEJ-XS", "options": {"Renk": "Bej", "Beden": "XS"}, "stock": 0},
+        {"id": "LN-0020-BEJ-S", "options": {"Renk": "Bej", "Beden": "S"}, "stock": 0},
+        {"id": "LN-0020-BEJ-M", "options": {"Renk": "Bej", "Beden": "M"}, "stock": 0},
+        {"id": "LN-0020-BEJ-L", "options": {"Renk": "Bej", "Beden": "L"}, "stock": 0},
+        {"id": "LN-0020-BEJ-XL", "options": {"Renk": "Bej", "Beden": "XL"}, "stock": 0},
+        {"id": "LN-0020-SYH-XS", "options": {"Renk": "Siyah", "Beden": "XS"}, "stock": 0},
+        {"id": "LN-0020-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 0},
+        {"id": "LN-0020-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 0},
+        {"id": "LN-0020-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 0},
+        {"id": "LN-0020-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "MV-0009",
+      "name": "Mavera Kadın Kısa Deri Ceket",
+      "category": "kadin-dis-giyim-ceket",
+      "brand": "Mavera",
+      "price": "3199.90",
+      "variants": [
+        {"id": "MV-0009-KHV-XS", "options": {"Renk": "Kahverengi", "Beden": "XS"}, "stock": 6},
+        {"id": "MV-0009-KHV-S", "options": {"Renk": "Kahverengi", "Beden": "S"}, "stock": 33},
+        {"id": "MV-0009-KHV-M", "options": {"Renk": "Kahverengi", "Beden": "M"}, "stock": 3},
+        {"id": "MV-0009-KHV-L", "options": {"Renk": "Kahverengi", "Beden": "L"}, "stock": 38},
+        {"id": "MV-0009-KHV-XL", "options": {"Renk": "Kahverengi", "Beden": "XL"}, "stock": 16}
+      ]
+    },
+    {
+      "id": "AT-0001",
+      "name": "Atlas Kadın Hafif Koşu Ayakkabısı",
+      "category": "kadin-ayakkabi-spor-ayakkabi",
+      "brand": "Atlas",
+      "price": "2399.90",
+      "variants": [
+        {"id": "AT-0001-BYZ-36", "options": {"Renk": "Beyaz", "Beden": "36"}, "stock": 30},
+        {"id": "AT-0001-BYZ-37", "options": {"Renk": "Beyaz", "Beden": "37"}, "stock": 14},
+        {"id": "AT-0001-BYZ-38", "options": {"Renk": "Beyaz", "Beden": "38"}, "stock": 19},
+        {"id": "AT-0001-BYZ-39", "options": {"Renk": "Beyaz", "Beden": "39"}, "stock": 32},
+        {"id": "AT-0001-BYZ-40", "options": {"Renk": "Beyaz", "Beden": "40"}, "stock": 11},
+        {"id": "AT-0001-BYZ-41", "options": {"Renk": "Beyaz", "Beden": "41"}, "stock": 26},
+        {"id": "AT-0001-MAV-36", "options": {"Renk": "Mavi", "Beden": "36"}, "stock": 37},
+        {"id": "AT-0001-MAV-37", "options": {"Renk": "Mavi", "Beden": "37"}, "stock": 29},
+        {"id": "AT-0001-MAV-38", "options": {"Renk": "Mavi", "Beden": "38"}, "stock": 30},
+        {"id": "AT-0001-MAV-39", "options": {"Renk": "Mavi", "Beden": "39"}, "stock": 2},
+        {"id": "AT-0001-MAV-40", "options": {"Renk": "Mavi", "Beden": "40"}, "stock": 19},
+        {"id": "AT-0001-MAV-41", "options": {"Renk": "Mavi", "Beden": "41"}, "stock": 33}
+      ]
+    },
+    {
+      "id": "AT-0002",
+      "name": "Atlas Kadın Günlük Spor Ayakkabı",
+      "category": "kadin-ayakkabi-spor-ayakkabi",
+      "brand": "Atlas",
+      "price": "1899.90",
+      "variants": [
+        {"id": "AT-0002-BYZ-36", "options": {"Renk": "Beyaz", "Beden": "36"}, "stock": 10},
+        {"id": "AT-0002-BYZ-37", "options": {"Renk": "Beyaz", "Beden": "37"}, "stock": 12},
+        {"id": "AT-0002-BYZ-38", "options": {"Renk": "Beyaz", "Beden": "38"}, "stock": 29},
+        {"id": "AT-0002-BYZ-39", "options": {"Renk": "Beyaz", "Beden": "39"}, "stock": 38},
+        {"id": "AT-0002-BYZ-40", "options": {"Renk": "Beyaz", "Beden": "40"}, "stock": 16},
+        {"id": "AT-0002-BYZ-41", "options": {"Renk": "Beyaz", "Beden": "41"}, "stock": 2}
+      ]
+    },
+    {
+      "id": "AT-0003",
+      "name": "Atlas Kadın Yürüyüş Ayakkabısı",
+      "category": "kadin-ayakkabi-spor-ayakkabi",
+      "brand": "Atlas",
+      "price": "2199.90",
+      "variants": [
+        {"id": "AT-0003-GRI-36", "options": {"Renk": "Gri", "Beden": "36"}, "stock": 16},
+        {"id": "AT-0003-GRI-37", "options": {"Renk": "Gri", "Beden": "37"}, "stock": 14},
+        {"id": "AT-0003-GRI-38", "options": {"Renk": "Gri", "Beden": "38"}, "stock": 18},
+        {"id": "AT-0003-GRI-39", "options": {"Renk": "Gri", "Beden": "39"}, "stock": 30},
+        {"id": "AT-0003-GRI-40", "options": {"Renk": "Gri", "Beden": "40"}, "stock": 16},
+        {"id": "AT-0003-GRI-41", "options": {"Renk": "Gri", "Beden": "41"}, "stock": 15}
+      ]
+    },
+    {
+      "id": "MV-0010",
+      "name": "Mavera Kadın Platform Taban Spor Ayakkabı",
+      "category": "kadin-ayakkabi-spor-ayakkabi",
+      "brand": "Mavera",
+      "price": "1799.90",
+      "variants": [
+        {"id": "MV-0010-BYZ-36", "options": {"Renk": "Beyaz", "Beden": "36"}, "stock": 20},
+        {"id": "MV-0010-BYZ-37", "options": {"Renk": "Beyaz", "Beden": "37"}, "stock": 1},
+        {"id": "MV-0010-BYZ-38", "options": {"Renk": "Beyaz", "Beden": "38"}, "stock": 25},
+        {"id": "MV-0010-BYZ-39", "options": {"Renk": "Beyaz", "Beden": "39"}, "stock": 18},
+        {"id": "MV-0010-BYZ-40", "options": {"Renk": "Beyaz", "Beden": "40"}, "stock": 3},
+        {"id": "MV-0010-BYZ-41", "options": {"Renk": "Beyaz", "Beden": "41"}, "stock": 30},
+        {"id": "MV-0010-SYH-36", "options": {"Renk": "Siyah", "Beden": "36"}, "stock": 38},
+        {"id": "MV-0010-SYH-37", "options": {"Renk": "Siyah", "Beden": "37"}, "stock": 27},
+        {"id": "MV-0010-SYH-38", "options": {"Renk": "Siyah", "Beden": "38"}, "stock": 3},
+        {"id": "MV-0010-SYH-39", "options": {"Renk": "Siyah", "Beden": "39"}, "stock": 26},
+        {"id": "MV-0010-SYH-40", "options": {"Renk": "Siyah", "Beden": "40"}, "stock": 7},
+        {"id": "MV-0010-SYH-41", "options": {"Renk": "Siyah", "Beden": "41"}, "stock": 30}
+      ]
+    },
+    {
+      "id": "KZ-0004",
+      "name": "Kuzey Kadın Su Geçirmez Trekking Botu",
+      "category": "kadin-ayakkabi-bot",
+      "brand": "Kuzey",
+      "price": "3899.90",
+      "variants": [
+        {"id": "KZ-0004-KHV-36", "options": {"Renk": "Kahverengi", "Beden": "36"}, "stock": 16},
+        {"id": "KZ-0004-KHV-37", "options": {"Renk": "Kahverengi", "Beden": "37"}, "stock": 5},
+        {"id": "KZ-0004-KHV-38", "options": {"Renk": "Kahverengi", "Beden": "38"}, "stock": 15},
+        {"id": "KZ-0004-KHV-39", "options": {"Renk": "Kahverengi", "Beden": "39"}, "stock": 21},
+        {"id": "KZ-0004-KHV-40", "options": {"Renk": "Kahverengi", "Beden": "40"}, "stock": 0},
+        {"id": "KZ-0004-KHV-41", "options": {"Renk": "Kahverengi", "Beden": "41"}, "stock": 23}
+      ]
+    },
+    {
+      "id": "KZ-0005",
+      "name": "Kuzey Kadın Bağcıklı Deri Bot",
+      "category": "kadin-ayakkabi-bot",
+      "brand": "Kuzey",
+      "price": "3499.90",
+      "variants": [
+        {"id": "KZ-0005-SYH-36", "options": {"Renk": "Siyah", "Beden": "36"}, "stock": 21},
+        {"id": "KZ-0005-SYH-37", "options": {"Renk": "Siyah", "Beden": "37"}, "stock": 28},
+        {"id": "KZ-0005-SYH-38", "options": {"Renk": "Siyah", "Beden": "38"}, "stock": 32},
+        {"id": "KZ-0005-SYH-39", "options": {"Renk": "Siyah", "Beden": "39"}, "stock": 15},
+        {"id": "KZ-0005-SYH-40", "options": {"Renk": "Siyah", "Beden": "40"}, "stock": 9},
+        {"id": "KZ-0005-SYH-41", "options": {"Renk": "Siyah", "Beden": "41"}, "stock": 21}
+      ]
+    },
+    {
+      "id": "MV-0011",
+      "name": "Mavera Kadın Topuklu Süet Bot",
+      "category": "kadin-ayakkabi-bot",
+      "brand": "Mavera",
+      "price": "2999.90",
+      "variants": [
+        {"id": "MV-0011-BEJ-36", "options": {"Renk": "Bej", "Beden": "36"}, "stock": 10},
+        {"id": "MV-0011-BEJ-37", "options": {"Renk": "Bej", "Beden": "37"}, "stock": 0},
+        {"id": "MV-0011-BEJ-38", "options": {"Renk": "Bej", "Beden": "38"}, "stock": 21},
+        {"id": "MV-0011-BEJ-39", "options": {"Renk": "Bej", "Beden": "39"}, "stock": 23},
+        {"id": "MV-0011-BEJ-40", "options": {"Renk": "Bej", "Beden": "40"}, "stock": 28},
+        {"id": "MV-0011-BEJ-41", "options": {"Renk": "Bej", "Beden": "41"}, "stock": 24},
+        {"id": "MV-0011-KHV-36", "options": {"Renk": "Kahverengi", "Beden": "36"}, "stock": 14},
+        {"id": "MV-0011-KHV-37", "options": {"Renk": "Kahverengi", "Beden": "37"}, "stock": 0},
+        {"id": "MV-0011-KHV-38", "options": {"Renk": "Kahverengi", "Beden": "38"}, "stock": 8},
+        {"id": "MV-0011-KHV-39", "options": {"Renk": "Kahverengi", "Beden": "39"}, "stock": 32},
+        {"id": "MV-0011-KHV-40", "options": {"Renk": "Kahverengi", "Beden": "40"}, "stock": 22},
+        {"id": "MV-0011-KHV-41", "options": {"Renk": "Kahverengi", "Beden": "41"}, "stock": 22}
+      ]
+    },
+    {
+      "id": "KZ-0006",
+      "name": "Kuzey Kadın Kürklü Kar Botu",
+      "category": "kadin-ayakkabi-bot",
+      "brand": "Kuzey",
+      "price": "4199.90",
+      "variants": [
+        {"id": "KZ-0006-SYH-36", "options": {"Renk": "Siyah", "Beden": "36"}, "stock": 0},
+        {"id": "KZ-0006-SYH-37", "options": {"Renk": "Siyah", "Beden": "37"}, "stock": 0},
+        {"id": "KZ-0006-SYH-38", "options": {"Renk": "Siyah", "Beden": "38"}, "stock": 0},
+        {"id": "KZ-0006-SYH-39", "options": {"Renk": "Siyah", "Beden": "39"}, "stock": 0},
+        {"id": "KZ-0006-SYH-40", "options": {"Renk": "Siyah", "Beden": "40"}, "stock": 0},
+        {"id": "KZ-0006-SYH-41", "options": {"Renk": "Siyah", "Beden": "41"}, "stock": 0},
+        {"id": "KZ-0006-GRI-36", "options": {"Renk": "Gri", "Beden": "36"}, "stock": 0},
+        {"id": "KZ-0006-GRI-37", "options": {"Renk": "Gri", "Beden": "37"}, "stock": 0},
+        {"id": "KZ-0006-GRI-38", "options": {"Renk": "Gri", "Beden": "38"}, "stock": 0},
+        {"id": "KZ-0006-GRI-39", "options": {"Renk": "Gri", "Beden": "39"}, "stock": 0},
+        {"id": "KZ-0006-GRI-40", "options": {"Renk": "Gri", "Beden": "40"}, "stock": 0},
+        {"id": "KZ-0006-GRI-41", "options": {"Renk": "Gri", "Beden": "41"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "RT-0001",
+      "name": "Rota Erkek Basic Pamuklu Tişört",
+      "category": "erkek-ust-giyim-tisort",
+      "brand": "Rota",
+      "price": "279.90",
+      "variants": [
+        {"id": "RT-0001-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 22},
+        {"id": "RT-0001-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 17},
+        {"id": "RT-0001-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 27},
+        {"id": "RT-0001-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 40}
+      ]
+    },
+    {
+      "id": "RT-0002",
+      "name": "Rota Erkek Polo Yaka Tişört",
+      "category": "erkek-ust-giyim-tisort",
+      "brand": "Rota",
+      "price": "549.90",
+      "variants": [
+        {"id": "RT-0002-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 2},
+        {"id": "RT-0002-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 6},
+        {"id": "RT-0002-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 14},
+        {"id": "RT-0002-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 23},
+        {"id": "RT-0002-BYZ-S", "options": {"Renk": "Beyaz", "Beden": "S"}, "stock": 3},
+        {"id": "RT-0002-BYZ-M", "options": {"Renk": "Beyaz", "Beden": "M"}, "stock": 33},
+        {"id": "RT-0002-BYZ-L", "options": {"Renk": "Beyaz", "Beden": "L"}, "stock": 1},
+        {"id": "RT-0002-BYZ-XL", "options": {"Renk": "Beyaz", "Beden": "XL"}, "stock": 15},
+        {"id": "RT-0002-KRZ-S", "options": {"Renk": "Kırmızı", "Beden": "S"}, "stock": 2},
+        {"id": "RT-0002-KRZ-M", "options": {"Renk": "Kırmızı", "Beden": "M"}, "stock": 40},
+        {"id": "RT-0002-KRZ-L", "options": {"Renk": "Kırmızı", "Beden": "L"}, "stock": 37},
+        {"id": "RT-0002-KRZ-XL", "options": {"Renk": "Kırmızı", "Beden": "XL"}, "stock": 28}
+      ]
+    },
+    {
+      "id": "RT-0003",
+      "name": "Rota Erkek Oversize Baskılı Tişört",
+      "category": "erkek-ust-giyim-tisort",
+      "brand": "Rota",
+      "price": "429.90",
+      "variants": [
+        {"id": "RT-0003-YSL-S", "options": {"Renk": "Yeşil", "Beden": "S"}, "stock": 24},
+        {"id": "RT-0003-YSL-M", "options": {"Renk": "Yeşil", "Beden": "M"}, "stock": 8},
+        {"id": "RT-0003-YSL-L", "options": {"Renk": "Yeşil", "Beden": "L"}, "stock": 18},
+        {"id": "RT-0003-YSL-XL", "options": {"Renk": "Yeşil", "Beden": "XL"}, "stock": 8}
+      ]
+    },
+    {
+      "id": "MV-0012",
+      "name": "Mavera Erkek Dry Fit Spor Tişört",
+      "category": "erkek-ust-giyim-tisort",
+      "brand": "Mavera",
+      "price": "349.90",
+      "variants": [
+        {"id": "MV-0012-MAV-S", "options": {"Renk": "Mavi", "Beden": "S"}, "stock": 25},
+        {"id": "MV-0012-MAV-M", "options": {"Renk": "Mavi", "Beden": "M"}, "stock": 29},
+        {"id": "MV-0012-MAV-L", "options": {"Renk": "Mavi", "Beden": "L"}, "stock": 0},
+        {"id": "MV-0012-MAV-XL", "options": {"Renk": "Mavi", "Beden": "XL"}, "stock": 34}
+      ]
+    },
+    {
+      "id": "RT-0004",
+      "name": "Rota Erkek Henley Yaka Uzun Kollu Tişört",
+      "category": "erkek-ust-giyim-tisort",
+      "brand": "Rota",
+      "price": "469.90",
+      "variants": [
+        {"id": "RT-0004-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 0},
+        {"id": "RT-0004-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 0},
+        {"id": "RT-0004-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 0},
+        {"id": "RT-0004-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 0},
+        {"id": "RT-0004-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 0},
+        {"id": "RT-0004-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 0},
+        {"id": "RT-0004-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 0},
+        {"id": "RT-0004-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "RT-0005",
+      "name": "Rota Erkek Slim Fit Oxford Gömlek",
+      "category": "erkek-ust-giyim-gomlek",
+      "brand": "Rota",
+      "price": "799.90",
+      "variants": [
+        {"id": "RT-0005-MAV-S", "options": {"Renk": "Mavi", "Beden": "S"}, "stock": 8},
+        {"id": "RT-0005-MAV-M", "options": {"Renk": "Mavi", "Beden": "M"}, "stock": 5},
+        {"id": "RT-0005-MAV-L", "options": {"Renk": "Mavi", "Beden": "L"}, "stock": 0},
+        {"id": "RT-0005-MAV-XL", "options": {"Renk": "Mavi", "Beden": "XL"}, "stock": 8}
+      ]
+    },
+    {
+      "id": "RT-0006",
+      "name": "Rota Erkek Keten Kısa Kollu Gömlek",
+      "category": "erkek-ust-giyim-gomlek",
+      "brand": "Rota",
+      "price": "699.90",
+      "variants": [
+        {"id": "RT-0006-BYZ-S", "options": {"Renk": "Beyaz", "Beden": "S"}, "stock": 1},
+        {"id": "RT-0006-BYZ-M", "options": {"Renk": "Beyaz", "Beden": "M"}, "stock": 24},
+        {"id": "RT-0006-BYZ-L", "options": {"Renk": "Beyaz", "Beden": "L"}, "stock": 24},
+        {"id": "RT-0006-BYZ-XL", "options": {"Renk": "Beyaz", "Beden": "XL"}, "stock": 5},
+        {"id": "RT-0006-BEJ-S", "options": {"Renk": "Bej", "Beden": "S"}, "stock": 17},
+        {"id": "RT-0006-BEJ-M", "options": {"Renk": "Bej", "Beden": "M"}, "stock": 0},
+        {"id": "RT-0006-BEJ-L", "options": {"Renk": "Bej", "Beden": "L"}, "stock": 25},
+        {"id": "RT-0006-BEJ-XL", "options": {"Renk": "Bej", "Beden": "XL"}, "stock": 14}
+      ]
+    },
+    {
+      "id": "MV-0013",
+      "name": "Mavera Erkek Kareli Flanel Gömlek",
+      "category": "erkek-ust-giyim-gomlek",
+      "brand": "Mavera",
+      "price": "649.90",
+      "variants": [
+        {"id": "MV-0013-KRZ-S", "options": {"Renk": "Kırmızı", "Beden": "S"}, "stock": 31},
+        {"id": "MV-0013-KRZ-M", "options": {"Renk": "Kırmızı", "Beden": "M"}, "stock": 24},
+        {"id": "MV-0013-KRZ-L", "options": {"Renk": "Kırmızı", "Beden": "L"}, "stock": 21},
+        {"id": "MV-0013-KRZ-XL", "options": {"Renk": "Kırmızı", "Beden": "XL"}, "stock": 2},
+        {"id": "MV-0013-YSL-S", "options": {"Renk": "Yeşil", "Beden": "S"}, "stock": 9},
+        {"id": "MV-0013-YSL-M", "options": {"Renk": "Yeşil", "Beden": "M"}, "stock": 8},
+        {"id": "MV-0013-YSL-L", "options": {"Renk": "Yeşil", "Beden": "L"}, "stock": 14},
+        {"id": "MV-0013-YSL-XL", "options": {"Renk": "Yeşil", "Beden": "XL"}, "stock": 37}
+      ]
+    },
+    {
+      "id": "RT-0007",
+      "name": "Rota Erkek Klasik Yaka Poplin Gömlek",
+      "category": "erkek-ust-giyim-gomlek",
+      "brand": "Rota",
+      "price": "749.90",
+      "variants": [
+        {"id": "RT-0007-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 0},
+        {"id": "RT-0007-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 0},
+        {"id": "RT-0007-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 10},
+        {"id": "RT-0007-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "RT-0008",
+      "name": "Rota Erkek Balıkçı Yaka Yün Kazak",
+      "category": "erkek-ust-giyim-kazak",
+      "brand": "Rota",
+      "price": "1199.90",
+      "variants": [
+        {"id": "RT-0008-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 38},
+        {"id": "RT-0008-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 11},
+        {"id": "RT-0008-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 1},
+        {"id": "RT-0008-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 26}
+      ]
+    },
+    {
+      "id": "RT-0009",
+      "name": "Rota Erkek Fermuarlı Yaka Triko Kazak",
+      "category": "erkek-ust-giyim-kazak",
+      "brand": "Rota",
+      "price": "999.90",
+      "variants": [
+        {"id": "RT-0009-KHV-S", "options": {"Renk": "Kahverengi", "Beden": "S"}, "stock": 0},
+        {"id": "RT-0009-KHV-M", "options": {"Renk": "Kahverengi", "Beden": "M"}, "stock": 7},
+        {"id": "RT-0009-KHV-L", "options": {"Renk": "Kahverengi", "Beden": "L"}, "stock": 20},
+        {"id": "RT-0009-KHV-XL", "options": {"Renk": "Kahverengi", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "MV-0014",
+      "name": "Mavera Erkek Örgü Desenli Kazak",
+      "category": "erkek-ust-giyim-kazak",
+      "brand": "Mavera",
+      "price": "1099.90",
+      "variants": [
+        {"id": "MV-0014-KRE-S", "options": {"Renk": "Krem", "Beden": "S"}, "stock": 0},
+        {"id": "MV-0014-KRE-M", "options": {"Renk": "Krem", "Beden": "M"}, "stock": 0},
+        {"id": "MV-0014-KRE-L", "options": {"Renk": "Krem", "Beden": "L"}, "stock": 0},
+        {"id": "MV-0014-KRE-XL", "options": {"Renk": "Krem", "Beden": "XL"}, "stock": 0},
+        {"id": "MV-0014-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 0},
+        {"id": "MV-0014-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 0},
+        {"id": "MV-0014-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 0},
+        {"id": "MV-0014-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "RT-0010",
+      "name": "Rota Erkek Chino Pantolon",
+      "category": "erkek-alt-giyim-pantolon",
+      "brand": "Rota",
+      "price": "899.90",
+      "variants": [
+        {"id": "RT-0010-BEJ-S", "options": {"Renk": "Bej", "Beden": "S"}, "stock": 33},
+        {"id": "RT-0010-BEJ-M", "options": {"Renk": "Bej", "Beden": "M"}, "stock": 31},
+        {"id": "RT-0010-BEJ-L", "options": {"Renk": "Bej", "Beden": "L"}, "stock": 16},
+        {"id": "RT-0010-BEJ-XL", "options": {"Renk": "Bej", "Beden": "XL"}, "stock": 24}
+      ]
+    },
+    {
+      "id": "RT-0011",
+      "name": "Rota Erkek Kumaş Klasik Pantolon",
+      "category": "erkek-alt-giyim-pantolon",
+      "brand": "Rota",
+      "price": "1099.90",
+      "variants": [
+        {"id": "RT-0011-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 0},
+        {"id": "RT-0011-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 10},
+        {"id": "RT-0011-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 15},
+        {"id": "RT-0011-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 7},
+        {"id": "RT-0011-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 39},
+        {"id": "RT-0011-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 6},
+        {"id": "RT-0011-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 27},
+        {"id": "RT-0011-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 5},
+        {"id": "RT-0011-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 20},
+        {"id": "RT-0011-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 14},
+        {"id": "RT-0011-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 39},
+        {"id": "RT-0011-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "MV-0015",
+      "name": "Mavera Erkek Kargo Pantolon",
+      "category": "erkek-alt-giyim-pantolon",
+      "brand": "Mavera",
+      "price": "949.90",
+      "variants": [
+        {"id": "MV-0015-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 0},
+        {"id": "MV-0015-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 40},
+        {"id": "MV-0015-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 4},
+        {"id": "MV-0015-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 19}
+      ]
+    },
+    {
+      "id": "RT-0012",
+      "name": "Rota Erkek Jogger Pantolon",
+      "category": "erkek-alt-giyim-pantolon",
+      "brand": "Rota",
+      "price": "749.90",
+      "variants": [
+        {"id": "RT-0012-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 27},
+        {"id": "RT-0012-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 34},
+        {"id": "RT-0012-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 33},
+        {"id": "RT-0012-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 31},
+        {"id": "RT-0012-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 2},
+        {"id": "RT-0012-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 6},
+        {"id": "RT-0012-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 2},
+        {"id": "RT-0012-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 35}
+      ]
+    },
+    {
+      "id": "RT-0013",
+      "name": "Rota Erkek Chino Şort",
+      "category": "erkek-alt-giyim-sort",
+      "brand": "Rota",
+      "price": "549.90",
+      "variants": [
+        {"id": "RT-0013-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 7},
+        {"id": "RT-0013-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 38},
+        {"id": "RT-0013-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 7},
+        {"id": "RT-0013-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 27}
+      ]
+    },
+    {
+      "id": "MV-0016",
+      "name": "Mavera Erkek Spor Şort",
+      "category": "erkek-alt-giyim-sort",
+      "brand": "Mavera",
+      "price": "399.90",
+      "variants": [
+        {"id": "MV-0016-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 6},
+        {"id": "MV-0016-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 36},
+        {"id": "MV-0016-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 37},
+        {"id": "MV-0016-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 38},
+        {"id": "MV-0016-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 12},
+        {"id": "MV-0016-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 0},
+        {"id": "MV-0016-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 14},
+        {"id": "MV-0016-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 27}
+      ]
+    },
+    {
+      "id": "RT-0014",
+      "name": "Rota Erkek Keten Bermuda Şort",
+      "category": "erkek-alt-giyim-sort",
+      "brand": "Rota",
+      "price": "599.90",
+      "variants": [
+        {"id": "RT-0014-SAR-S", "options": {"Renk": "Sarı", "Beden": "S"}, "stock": 9},
+        {"id": "RT-0014-SAR-M", "options": {"Renk": "Sarı", "Beden": "M"}, "stock": 29},
+        {"id": "RT-0014-SAR-L", "options": {"Renk": "Sarı", "Beden": "L"}, "stock": 3},
+        {"id": "RT-0014-SAR-XL", "options": {"Renk": "Sarı", "Beden": "XL"}, "stock": 28}
+      ]
+    },
+    {
+      "id": "KZ-0007",
+      "name": "Kuzey Erkek Su Geçirmez Kapüşonlu Mont",
+      "category": "erkek-dis-giyim-mont",
+      "brand": "Kuzey",
+      "price": "3499.90",
+      "variants": [
+        {"id": "KZ-0007-SYH-S", "options": {"Renk": "Siyah", "Beden": "S"}, "stock": 10},
+        {"id": "KZ-0007-SYH-M", "options": {"Renk": "Siyah", "Beden": "M"}, "stock": 3},
+        {"id": "KZ-0007-SYH-L", "options": {"Renk": "Siyah", "Beden": "L"}, "stock": 0},
+        {"id": "KZ-0007-SYH-XL", "options": {"Renk": "Siyah", "Beden": "XL"}, "stock": 37},
+        {"id": "KZ-0007-YSL-S", "options": {"Renk": "Yeşil", "Beden": "S"}, "stock": 34},
+        {"id": "KZ-0007-YSL-M", "options": {"Renk": "Yeşil", "Beden": "M"}, "stock": 21},
+        {"id": "KZ-0007-YSL-L", "options": {"Renk": "Yeşil", "Beden": "L"}, "stock": 7},
+        {"id": "KZ-0007-YSL-XL", "options": {"Renk": "Yeşil", "Beden": "XL"}, "stock": 17}
+      ]
+    },
+    {
+      "id": "KZ-0008",
+      "name": "Kuzey Erkek Kaz Tüyü Şişme Mont",
+      "category": "erkek-dis-giyim-mont",
+      "brand": "Kuzey",
+      "price": "4899.90",
+      "variants": [
+        {"id": "KZ-0008-KRZ-S", "options": {"Renk": "Kırmızı", "Beden": "S"}, "stock": 1},
+        {"id": "KZ-0008-KRZ-M", "options": {"Renk": "Kırmızı", "Beden": "M"}, "stock": 18},
+        {"id": "KZ-0008-KRZ-L", "options": {"Renk": "Kırmızı", "Beden": "L"}, "stock": 15},
+        {"id": "KZ-0008-KRZ-XL", "options": {"Renk": "Kırmızı", "Beden": "XL"}, "stock": 21}
+      ]
+    },
+    {
+      "id": "RT-0015",
+      "name": "Rota Erkek Bomber Mont",
+      "category": "erkek-dis-giyim-mont",
+      "brand": "Rota",
+      "price": "2299.90",
+      "variants": [
+        {"id": "RT-0015-LCV-S", "options": {"Renk": "Lacivert", "Beden": "S"}, "stock": 9},
+        {"id": "RT-0015-LCV-M", "options": {"Renk": "Lacivert", "Beden": "M"}, "stock": 37},
+        {"id": "RT-0015-LCV-L", "options": {"Renk": "Lacivert", "Beden": "L"}, "stock": 3},
+        {"id": "RT-0015-LCV-XL", "options": {"Renk": "Lacivert", "Beden": "XL"}, "stock": 3}
+      ]
+    },
+    {
+      "id": "MV-0017",
+      "name": "Mavera Erkek Softshell Mont",
+      "category": "erkek-dis-giyim-mont",
+      "brand": "Mavera",
+      "price": "1999.90",
+      "variants": [
+        {"id": "MV-0017-GRI-S", "options": {"Renk": "Gri", "Beden": "S"}, "stock": 14},
+        {"id": "MV-0017-GRI-M", "options": {"Renk": "Gri", "Beden": "M"}, "stock": 5},
+        {"id": "MV-0017-GRI-L", "options": {"Renk": "Gri", "Beden": "L"}, "stock": 30},
+        {"id": "MV-0017-GRI-XL", "options": {"Renk": "Gri", "Beden": "XL"}, "stock": 9}
+      ]
+    },
+    {
+      "id": "AT-0004",
+      "name": "Atlas Erkek Hafif Koşu Ayakkabısı",
+      "category": "erkek-ayakkabi-spor-ayakkabi",
+      "brand": "Atlas",
+      "price": "2799.90",
+      "variants": [
+        {"id": "AT-0004-SYH-40", "options": {"Renk": "Siyah", "Beden": "40"}, "stock": 37},
+        {"id": "AT-0004-SYH-41", "options": {"Renk": "Siyah", "Beden": "41"}, "stock": 4},
+        {"id": "AT-0004-SYH-42", "options": {"Renk": "Siyah", "Beden": "42"}, "stock": 28},
+        {"id": "AT-0004-SYH-43", "options": {"Renk": "Siyah", "Beden": "43"}, "stock": 40},
+        {"id": "AT-0004-SYH-44", "options": {"Renk": "Siyah", "Beden": "44"}, "stock": 36, "price": "2899.90"},
+        {"id": "AT-0004-SYH-45", "options": {"Renk": "Siyah", "Beden": "45"}, "stock": 35, "price": "2899.90"},
+        {"id": "AT-0004-MAV-40", "options": {"Renk": "Mavi", "Beden": "40"}, "stock": 28},
+        {"id": "AT-0004-MAV-41", "options": {"Renk": "Mavi", "Beden": "41"}, "stock": 0},
+        {"id": "AT-0004-MAV-42", "options": {"Renk": "Mavi", "Beden": "42"}, "stock": 23},
+        {"id": "AT-0004-MAV-43", "options": {"Renk": "Mavi", "Beden": "43"}, "stock": 39},
+        {"id": "AT-0004-MAV-44", "options": {"Renk": "Mavi", "Beden": "44"}, "stock": 30, "price": "2899.90"},
+        {"id": "AT-0004-MAV-45", "options": {"Renk": "Mavi", "Beden": "45"}, "stock": 32, "price": "2899.90"}
+      ]
+    },
+    {
+      "id": "AT-0005",
+      "name": "Atlas Erkek Günlük Spor Ayakkabı",
+      "category": "erkek-ayakkabi-spor-ayakkabi",
+      "brand": "Atlas",
+      "price": "1999.90",
+      "variants": [
+        {"id": "AT-0005-BYZ-40", "options": {"Renk": "Beyaz", "Beden": "40"}, "stock": 17},
+        {"id": "AT-0005-BYZ-41", "options": {"Renk": "Beyaz", "Beden": "41"}, "stock": 12},
+        {"id": "AT-0005-BYZ-42", "options": {"Renk": "Beyaz", "Beden": "42"}, "stock": 21},
+        {"id": "AT-0005-BYZ-43", "options": {"Renk": "Beyaz", "Beden": "43"}, "stock": 26},
+        {"id": "AT-0005-BYZ-44", "options": {"Renk": "Beyaz", "Beden": "44"}, "stock": 13},
+        {"id": "AT-0005-BYZ-45", "options": {"Renk": "Beyaz", "Beden": "45"}, "stock": 10}
+      ]
+    },
+    {
+      "id": "AT-0006",
+      "name": "Atlas Erkek Basketbol Ayakkabısı",
+      "category": "erkek-ayakkabi-spor-ayakkabi",
+      "brand": "Atlas",
+      "price": "3299.90",
+      "variants": [
+        {"id": "AT-0006-KRZ-40", "options": {"Renk": "Kırmızı", "Beden": "40"}, "stock": 35},
+        {"id": "AT-0006-KRZ-41", "options": {"Renk": "Kırmızı", "Beden": "41"}, "stock": 2},
+        {"id": "AT-0006-KRZ-42", "options": {"Renk": "Kırmızı", "Beden": "42"}, "stock": 3},
+        {"id": "AT-0006-KRZ-43", "options": {"Renk": "Kırmızı", "Beden": "43"}, "stock": 24},
+        {"id": "AT-0006-KRZ-44", "options": {"Renk": "Kırmızı", "Beden": "44"}, "stock": 38},
+        {"id": "AT-0006-KRZ-45", "options": {"Renk": "Kırmızı", "Beden": "45"}, "stock": 40}
+      ]
+    },
+    {
+      "id": "MV-0018",
+      "name": "Mavera Erkek Deri Spor Ayakkabı",
+      "category": "erkek-ayakkabi-spor-ayakkabi",
+      "brand": "Mavera",
+      "price": "2499.90",
+      "variants": [
+        {"id": "MV-0018-SYH-40", "options": {"Renk": "Siyah", "Beden": "40"}, "stock": 0},
+        {"id": "MV-0018-SYH-41", "options": {"Renk": "Siyah", "Beden": "41"}, "stock": 0},
+        {"id": "MV-0018-SYH-42", "options": {"Renk": "Siyah", "Beden": "42"}, "stock": 0},
+        {"id": "MV-0018-SYH-43", "options": {"Renk": "Siyah", "Beden": "43"}, "stock": 0},
+        {"id": "MV-0018-SYH-44", "options": {"Renk": "Siyah", "Beden": "44"}, "stock": 0},
+        {"id": "MV-0018-SYH-45", "options": {"Renk": "Siyah", "Beden": "45"}, "stock": 0},
+        {"id": "MV-0018-KHV-40", "options": {"Renk": "Kahverengi", "Beden": "40"}, "stock": 0},
+        {"id": "MV-0018-KHV-41", "options": {"Renk": "Kahverengi", "Beden": "41"}, "stock": 0},
+        {"id": "MV-0018-KHV-42", "options": {"Renk": "Kahverengi", "Beden": "42"}, "stock": 0},
+        {"id": "MV-0018-KHV-43", "options": {"Renk": "Kahverengi", "Beden": "43"}, "stock": 0},
+        {"id": "MV-0018-KHV-44", "options": {"Renk": "Kahverengi", "Beden": "44"}, "stock": 0},
+        {"id": "MV-0018-KHV-45", "options": {"Renk": "Kahverengi", "Beden": "45"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "NH-0001",
+      "name": "Nehir Deri Omuz Çantası",
+      "category": "aksesuar-canta",
+      "brand": "Nehir",
+      "price": "1899.90",
+      "variants": [
+        {"id": "NH-0001-SYH", "options": {"Renk": "Siyah"}, "stock": 19},
+        {"id": "NH-0001-KHV", "options": {"Renk": "Kahverengi"}, "stock": 10, "price": "2099.90"}
+      ]
+    },
+    {
+      "id": "NH-0002",
+      "name": "Nehir Kanvas Sırt Çantası",
+      "category": "aksesuar-canta",
+      "brand": "Nehir",
+      "price": "899.90",
+      "variants": [
+        {"id": "NH-0002-KRE", "options": {"Renk": "Krem"}, "stock": 40}
+      ]
+    },
+    {
+      "id": "NH-0003",
+      "name": "Nehir Zincir Askılı Çapraz Çanta",
+      "category": "aksesuar-canta",
+      "brand": "Nehir",
+      "price": "1299.90",
+      "variants": [
+        {"id": "NH-0003-MOR", "options": {"Renk": "Mor"}, "stock": 5}
+      ]
+    },
+    {
+      "id": "MV-0019",
+      "name": "Mavera Spor Bel Çantası",
+      "category": "aksesuar-canta",
+      "brand": "Mavera",
+      "price": "499.90",
+      "variants": [
+        {"id": "MV-0019-SYH", "options": {"Renk": "Siyah"}, "stock": 0},
+        {"id": "MV-0019-MAV", "options": {"Renk": "Mavi"}, "stock": 0}
+      ]
+    },
+    {
+      "id": "NH-0004",
+      "name": "Nehir Pamuklu Beyzbol Şapkası",
+      "category": "aksesuar-sapka",
+      "brand": "Nehir",
+      "price": "299.90",
+      "variants": [
+        {"id": "NH-0004-LCV", "options": {"Renk": "Lacivert"}, "stock": 17}
+      ]
+    },
+    {
+      "id": "NH-0005",
+      "name": "Nehir Hasır Yazlık Şapka",
+      "category": "aksesuar-sapka",
+      "brand": "Nehir",
+      "price": "449.90",
+      "variants": [
+        {"id": "NH-0005-BEJ", "options": {"Renk": "Bej"}, "stock": 37}
+      ]
+    },
+    {
+      "id": "MV-0020",
+      "name": "Mavera Unisex Örgü Bere",
+      "category": "aksesuar-sapka",
+      "brand": "Mavera",
+      "price": "249.90",
+      "variants": [
+        {"id": "MV-0020-MOR", "options": {"Renk": "Mor"}, "stock": 1}
+      ]
+    }
+  ]
+}

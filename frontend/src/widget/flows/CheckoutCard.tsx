@@ -1,0 +1,1352 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import type { AccountAdapter } from '../account/types';
+import { looksLikeQuestion, matchChoice, matchChoiceLoose, ordinalIn, parseCommand, phoneAnswer, PHONE_WORDS, restAfter, sameWord, wordsOf } from '../commands';
+import type {
+  Address,
+  Agreement,
+  CheckoutAdapter,
+  CheckoutNotice,
+  CheckoutSummary,
+  Choice,
+  ChoiceList,
+  ChoiceOption,
+  SaveAddressResult,
+  SummaryRow,
+} from '../checkout/types';
+import { formatPrice } from '../format';
+import { AddressFormCard } from './AddressFormCard';
+import { maskPhone, nextStep, previousStep, resumeStep } from './checkoutSteps';
+import { navigation } from './navigation';
+import type { CheckoutStep } from './types';
+
+// Sipariş hazırlığı kartı. Akışı kod yönetir: giriş kontrolü → sepet özeti (+ isteğe bağlı indirim kodu) → adres
+// (kayıtlı, düzenlenen ya da widget'ta yeni) mağazanın siparişine bağlanır → maskeli telefon onayı → kargo → ödeme yöntemi
+// (+ alt seçeneği, ör. kapıda nakit / kart) → mağazanın sipariş özeti → [Siparişi tamamla] → mağazanın ödeme sayfası
+// (adres, kargo, ödeme orada seçili gelir; son onay, sözleşmeler ve kart bilgisi orada) ve akış tamamlanır. Bayrak açıksa
+// (inChatOrder — WIDGET_IN_CHAT_ORDER, varsayılan kapalı) havale / kapıda ödemede son adımda sözleşme metinleri, işaretsiz
+// onay kutusu ve [Siparişi onayla (ödeme yükümlülüğü doğar)]: sipariş sohbette oluşur (sadece elle — sesli / yazılı komut
+// onay veremez). Telefon adımında "Hayır, başka numara" widget'ta numara alanı açar; numara seçilen adrese kaydedilir
+// (2026-11-24). Tek kargo seçeneği sorulmadan seçilir ve söylenir ("Kargo: Aras Kargo"). Her adımda
+// "Geri" bir önceki adıma döner; kartın altındaki tek "Vazgeç" önce sorar (Gizem, 2026-11-23). Adres bağlanamazsa
+// kargo/ödeme atlanır ve son adımda "ödeme sayfasında şu adresi seç" hatırlatması çıkar. Adres (ad soyad, açık adres
+// dahil) ve telefon sadece bu bileşenin hafızasında; mesaja, oturuma, bizim backend'e gitmez. Tutarlar mağazanın satırları
+// (biz hesaplamayız).
+
+const stopKeys = (e: KeyboardEvent) => e.stopPropagation();
+
+export const CANCEL_QUESTION = 'Sipariş hazırlığını bırakmak istediğine emin misin?';
+
+// Kartın yazılı / sesli komutları (2026-11-23 gece): her butonun karşılığı. handle: komutu uygular; null = bu kartın
+// komutu değil (metin backend'e gider). reply: sohbete yazılacak kısa onay (null: kart kendi mesajını ekledi), speech:
+// sesli modda okunacak (yoksa reply + describe()). describe: o anki adımın kısa tarifi (sesli mod okur); yüklenirken null.
+//
+// İleri sarma (2026-11-24, sesli / yazılı: "siparişi tamamla → birinci adres → kapıda nakit"): cümle adım adım işlenir;
+// her adım kendine ait sözü alır, kalanı sonraki adıma geçer (queued). Telefon ve kargo ATLANMAZ: cümlede cevabı yoksa
+// soru sorulur ("Siparişte sonu 47 olan numaran kullanılsın mı?"), cevaptan sonra kalan söz (ör. "kapıda nakit") ödeme
+// adımında uygulanır. Tek kargo seçeneği sorulmadan seçilir ve söylenir; birden fazlaysa sorulur (cümlede "aras kargo"
+// geçtiyse o seçilir). Söz, ilgili adımın verisi yüklenince işlenir.
+const PAYMENT_HINTS = ['kapida', 'nakit', 'havale', 'eft', 'kredi', 'kart', 'odeme', 'iyzico', 'stripe'];
+const PHONE_PATTERN = /^(?:90|0)?5\d{9}$/;
+const PHONE_FORMAT = 'Cep telefonunu 05XX XXX XX XX biçiminde yaz.';
+const PHONE_SAVED = 'Adresindeki telefon güncellendi.';
+const FINAL_BY_HAND =
+  'Son onayı sesle ya da yazıyla veremezsin: sözleşmeleri okuyup kutuyu işaretle ve "Siparişi onayla"ya elle bas. Ödeme sayfasında tamamlamak istersen "ödeme sayfasına geç" de.';
+export type CommandReply = { reply: string | null; speech?: string };
+export type CardCommands = {
+  handle(text: string): Promise<CommandReply | null>;
+  describe(): string | null;
+};
+
+type Props = {
+  checkout: CheckoutAdapter;
+  account: AccountAdapter | null;
+  startStep: CheckoutStep;
+  onStep: (step: CheckoutStep) => void;
+  onLogin: () => void;
+  onRegister: () => void;
+  // Müşteri "Vazgeç"i onayladı.
+  onCancel: () => void;
+  // [Siparişi tamamla]: akış tamamlanır (kart bir daha açılmaz); ardından kart mağazanın ödeme sayfasını açar. note:
+  // sohbette onay yapılamadıysa müşteriye söylenecek (ödeme sayfasına yönlendirilir).
+  onComplete?: (note?: string) => void;
+  // Sohbet içi son onay açık mı (backend'in bayrağı; varsayılan kapalı).
+  inChatOrder?: boolean;
+  // Sohbette sipariş oluştu: akış tamamlanır, sipariş numarası ve "Siparişlerim".
+  onOrdered?: (result: { orderNumber: string | null; ordersUrl: string | null }) => void;
+  onCartChanged: () => void;
+  // Adres formu açılınca / kapanınca (sohbet kutusu kilidi).
+  onFormOpen?: (open: boolean) => void;
+  // Yazılı / sesli komutların kaydı (useFlows); kart kapanınca null.
+  onCommands?: (commands: CardCommands | null) => void;
+};
+
+// Adres formu: yeni adres ya da kayıtlı adresi düzenleme.
+type AddressFormState = { mode: 'new' } | { mode: 'edit'; id: string } | null;
+
+export function CheckoutCard({
+  checkout,
+  account,
+  startStep,
+  onStep,
+  onLogin,
+  onRegister,
+  onCancel,
+  onComplete,
+  onCartChanged,
+  onFormOpen,
+  onCommands,
+  inChatOrder = false,
+  onOrdered,
+}: Props) {
+  const capabilities = checkout.capabilities();
+  // Seçimler hafızada tutulmadığı için oturumdan geri gelen kart adres sonrası adımlardan başlamaz.
+  const [step, setStep] = useState<CheckoutStep>(resumeStep(startStep));
+  const [summary, setSummary] = useState<CheckoutSummary | null | undefined>(undefined);
+  const [summaryVersion, setSummaryVersion] = useState(0);
+  const [addresses, setAddresses] = useState<Address[] | null | undefined>(undefined);
+  const [addressForm, setAddressForm] = useState<AddressFormState>(null);
+  const [address, setAddress] = useState<Address | null>(null);
+  // Adres mağazanın siparişine bağlandı mı (bağlanamazsa kargo / ödeme widget'ta seçilmez, hatırlatma çıkar).
+  const [bound, setBound] = useState(false);
+  const [phoneConfirmed, setPhoneConfirmed] = useState<boolean | null>(null);
+  const [options, setOptions] = useState<ChoiceList | null | undefined>(undefined);
+  const [shipping, setShipping] = useState<Choice | null>(null);
+  const [payment, setPayment] = useState<Choice | null>(null);
+  const [paymentOption, setPaymentOption] = useState<ChoiceOption | null>(null);
+  // Alt seçenekleri olan ödeme yöntemine basıldı: alt seçenek soruluyor.
+  const [pendingPayment, setPendingPayment] = useState<Choice | null>(null);
+  const [orderSummary, setOrderSummary] = useState<CheckoutSummary | null | undefined>(undefined);
+  const [notice, setNotice] = useState<CheckoutNotice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  // "Hayır, başka numara": widget'ta numara alanı (numara sadece bu alanda ve adres kaydında).
+  const [phoneForm, setPhoneForm] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  // Kendiliğinden yapılan işlerin kısa notu (telefon güncellendi, tek kargo seçildi); bir sonraki adımda görünür.
+  const [notes, setNotes] = useState<string[]>([]);
+  // Sohbet içi son onay: sözleşme metinleri (undefined: yükleniyor, null: okunamadı) ve onay kutusu (işaretsiz başlar).
+  const [agreements, setAgreements] = useState<Agreement[] | null | undefined>(undefined);
+  const [accepted, setAccepted] = useState(false);
+  const couponRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  // Çift tıklama kilidi: sipariş isteği bir kez gider.
+  const placing = useRef(false);
+  // Tek kargo kendiliğinden seçildi (Geri bu adımı atlar) ve hangi liste için denendi (hata olursa tekrar denenmez).
+  const [autoShipping, setAutoShipping] = useState(false);
+  const autoTried = useRef<ChoiceList | null>(null);
+  const loggedIn = account ? account.session().loggedIn : true;
+  // Bağlanamayan adreste kargo / ödeme adımları yok.
+  const effective = bound ? capabilities : { ...capabilities, shipping: false, payment: false };
+  const hasPhone = maskPhone(address?.phone ?? null) !== null;
+  // Sohbet içi son onay bu seçimlerle mümkün mü (bayrak + platform + bağlı adres + kart dışı yöntem + alt seçenek).
+  const inChatBase =
+    inChatOrder &&
+    capabilities.placeOrder === true &&
+    typeof checkout.placeOrder === 'function' &&
+    typeof checkout.agreements === 'function' &&
+    bound &&
+    payment?.inChatOrder === true &&
+    (!payment.options || paymentOption !== null);
+
+  useEffect(() => {
+    if (!loggedIn || step !== 'summary') return;
+    let alive = true;
+    checkout
+      .summary()
+      .then((loaded) => alive && setSummary(loaded))
+      .catch(() => alive && setSummary(null));
+    return () => {
+      alive = false;
+    };
+  }, [checkout, loggedIn, step, summaryVersion]);
+
+  useEffect(() => {
+    if (!loggedIn || step !== 'address') return;
+    let alive = true;
+    checkout
+      .addresses()
+      .then((loaded) => {
+        if (!alive) return;
+        setAddresses(loaded);
+        // Kayıtlı adres yoksa form doğrudan açılır.
+        if (loaded !== null && loaded.length === 0 && capabilities.addAddress) setAddressForm({ mode: 'new' });
+      })
+      .catch(() => alive && setAddresses(null));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkout, loggedIn, step]);
+
+  useEffect(() => {
+    if (!loggedIn || (step !== 'shipping' && step !== 'payment')) return;
+    let alive = true;
+    (step === 'shipping' ? checkout.shippingOptions() : checkout.paymentMethods())
+      .then((loaded) => alive && setOptions(loaded))
+      .catch(() => alive && setOptions(null));
+    return () => {
+      alive = false;
+    };
+  }, [checkout, loggedIn, step]);
+
+  useEffect(() => {
+    if (!loggedIn || step !== 'finish' || !bound) return;
+    let alive = true;
+    checkout
+      .orderSummary()
+      .then((loaded) => alive && setOrderSummary(loaded))
+      .catch(() => alive && setOrderSummary(null));
+    return () => {
+      alive = false;
+    };
+  }, [checkout, loggedIn, step, bound]);
+
+  // Sohbet içi son onay: sözleşme metinleri mağazadan (her girişte taze).
+  useEffect(() => {
+    if (!loggedIn || step !== 'finish' || !inChatBase || !checkout.agreements) return;
+    let alive = true;
+    checkout
+      .agreements()
+      .then((loaded) => alive && setAgreements(loaded && loaded.length > 0 ? loaded : null))
+      .catch(() => alive && setAgreements(null));
+    return () => {
+      alive = false;
+    };
+  }, [checkout, loggedIn, step, inChatBase]);
+
+  // Adres ya da telefon formu açıkken sohbet kutusu kapalı (sesli mod durur); kart kapanırsa kilit kalkar.
+  useEffect(() => {
+    onFormOpen?.((addressForm !== null && step === 'address') || (phoneForm && step === 'phone'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addressForm, phoneForm, step]);
+  useEffect(
+    () => () => onFormOpen?.(false),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  // Komutlar her çizimde güncel durumu görsün diye ref'te; kayıt bir kez.
+  const handleRef = useRef<CardCommands['handle']>(async () => null);
+  // İleri sarmada sonraki adımlarda işlenecek söz; waiting: sözün cevap vermediği, müşteriye sorulan adım (o adım
+  // cevaplanınca söz sonraki adımda yeniden denenir).
+  const queued = useRef<{ text: string; waiting: CheckoutStep | null } | null>(null);
+  const advanceRef = useRef<(text: string) => Promise<void>>(async () => undefined);
+  // go() ile istenen adım: yeni adım çizilene kadar tarif (sesli mod) okunmaz — eski adımın sorusu okunmasın.
+  const pendingStep = useRef<CheckoutStep | null>(null);
+  const chooseShippingRef = useRef<(choice: Choice, auto?: boolean) => Promise<void>>(async () => undefined);
+  const describeRef = useRef<CardCommands['describe']>(() => null);
+  useEffect(() => {
+    onCommands?.({ handle: (text) => handleRef.current(text), describe: () => describeRef.current() });
+    return () => onCommands?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Adımın verisi yüklenince: tek kargo seçeneği kendiliğinden seçilir; bekleyen söz (ileri sarma) bu adımda denenir.
+  useEffect(() => {
+    if (busy || !loggedIn) return;
+    if (step === 'shipping' && options && options.choices.length === 1 && autoTried.current !== options) {
+      autoTried.current = options;
+      void chooseShippingRef.current(options.choices[0], true);
+      return;
+    }
+    const pending = queued.current;
+    if (pending === null || pending.waiting === step) return;
+    const ready =
+      (step === 'address' && addresses !== undefined && addressForm === null) ||
+      ((step === 'shipping' || step === 'payment') && options !== undefined) ||
+      step === 'phone' ||
+      step === 'finish' ||
+      step === 'summary';
+    if (!ready) return;
+    if (step === 'finish' || step === 'summary') {
+      queued.current = null;
+      return;
+    }
+    void advanceRef.current(pending.text);
+  }, [step, addresses, options, busy, addressForm, loggedIn]);
+
+  // keep: bir sonraki adımda görünecek notlar (kendiliğinden yapılanlar).
+  function go(next: CheckoutStep, keep: string[] = []) {
+    // Kargo / ödeme seçenekleri, mağazanın özeti ve sözleşmeler her adımda taze okunur; onay kutusu işaretsiz başlar.
+    if (next === 'shipping' || next === 'payment') setOptions(undefined);
+    if (next === 'finish') {
+      setOrderSummary(undefined);
+      setAgreements(undefined);
+      setAccepted(false);
+    }
+    if (next !== 'shipping') autoTried.current = null;
+    setPendingPayment(null);
+    setPhoneForm(false);
+    setPhoneError(null);
+    setNotes(keep);
+    pendingStep.current = next;
+    setStep(next);
+    setNotice(null);
+    setConfirmCancel(false);
+    onStep(next);
+  }
+
+  const orderUrl = checkout.orderUrl();
+  const cartUrl = checkout.cartUrl();
+  // Tek kargo kendiliğinden seçildiyse ödeme adımında "Geri" kargoyu atlar (yoksa yine kendiliğinden seçilirdi).
+  const previous =
+    step === 'payment' && autoShipping ? previousStep('shipping', effective, hasPhone) : previousStep(step, effective, hasPhone);
+
+  const backButton = (onBack: () => void = () => previous && go(previous)) => (
+    <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={onBack} disabled={busy}>
+      Geri
+    </button>
+  );
+  const back = previous ? backButton() : null;
+
+  // Kartın altındaki tek "Vazgeç": önce sorar.
+  const footer = confirmCancel ? (
+    <div className="tc-checkout-cancel" role="group" aria-label="Vazgeç">
+      <div className="tc-flow-note">{CANCEL_QUESTION}</div>
+      <div className="tc-flow-actions">
+        <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={onCancel}>
+          Evet, bırak
+        </button>
+        <button type="button" className="tc-flow-button" onClick={() => setConfirmCancel(false)}>
+          Hayır, devam et
+        </button>
+      </div>
+    </div>
+  ) : (
+    <div className="tc-checkout-footer">
+      <button type="button" className="tc-link-button" onClick={() => setConfirmCancel(true)} disabled={busy}>
+        Vazgeç
+      </button>
+    </div>
+  );
+  const card = (children: ReactNode) => (
+    <div className="tc-form">
+      {notes.length > 0 && (
+        <div className="tc-flow-note tc-flow-done" role="status">
+          {notes.join(' ')}
+        </div>
+      )}
+      {children}
+      {footer}
+    </div>
+  );
+
+  const noticeView = notice && (
+    <div className={notice.status === 'ok' ? 'tc-flow-note' : 'tc-flow-error'} role={notice.status === 'ok' ? 'status' : 'alert'}>
+      {notice.message}{' '}
+      {notice.url && (
+        <a className="tc-cart-link" href={notice.url}>
+          Sitede devam et
+        </a>
+      )}
+    </div>
+  );
+
+  // eslint-disable-next-line react-hooks/refs
+  handleRef.current = handleCommand;
+  // eslint-disable-next-line react-hooks/refs
+  describeRef.current = describeStep;
+  // eslint-disable-next-line react-hooks/refs
+  advanceRef.current = advance;
+  // eslint-disable-next-line react-hooks/refs
+  chooseShippingRef.current = chooseShipping;
+
+  if (!loggedIn) {
+    return card(
+      <>
+        <div className="tc-flow-note">Siparişi tamamlamak için giriş yapmalısın.</div>
+        <div className="tc-flow-actions">
+          <button type="button" className="tc-flow-button" onClick={onLogin}>
+            Giriş yap
+          </button>
+          <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={onRegister}>
+            Üye ol
+          </button>
+        </div>
+        {orderUrl && (
+          <div className="tc-flow-hint">
+            Üye olmadan alışverişi mağazanın ödeme sayfasında tamamlayabilirsin:{' '}
+            <a className="tc-cart-link" href={orderUrl}>
+              Ödeme sayfasına git
+            </a>
+          </div>
+        )}
+      </>,
+    );
+  }
+
+  async function run<T>(operation: () => Promise<T>): Promise<T | null> {
+    if (busy) return null;
+    setBusy(true);
+    try {
+      return await operation();
+    } catch {
+      setNotice({ status: 'error', message: 'İşlem yapılamadı, birazdan tekrar dener misin?' });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyCoupon(code: string) {
+    const result = await run(() => checkout.applyCoupon(code));
+    if (result === null) return;
+    setNotice(result);
+    if (result.status === 'ok') {
+      if (couponRef.current) couponRef.current.value = '';
+      setSummaryVersion((version) => version + 1);
+      onCartChanged();
+    }
+  }
+
+  function handleCoupon(e: FormEvent) {
+    e.preventDefault();
+    const code = couponRef.current?.value ?? '';
+    if (code.trim() === '') {
+      setNotice({ status: 'error', message: 'İndirim kodunu yazar mısın?' });
+      return;
+    }
+    void applyCoupon(code);
+  }
+
+  async function chooseAddress(chosen: Address) {
+    let isBound = false;
+    if (capabilities.setAddress) {
+      const result = await run(() => checkout.setAddress(chosen.id));
+      if (result === null) return;
+      isBound = result.ok;
+    }
+    setAddress(chosen);
+    setBound(isBound);
+    setPhoneConfirmed(null);
+    setShipping(null);
+    setPayment(null);
+    setPaymentOption(null);
+    const caps = isBound ? capabilities : { ...capabilities, shipping: false, payment: false };
+    go(nextStep('address', caps, maskPhone(chosen.phone) !== null));
+  }
+
+  async function reloadAddresses(): Promise<Address[] | null> {
+    setAddressForm(null);
+    setAddresses(undefined);
+    const list = await checkout.addresses().catch(() => null);
+    setAddresses(list);
+    return list;
+  }
+
+  // Yeni adres kaydedildi: liste yenilenir, yeni adres seçilir ve siparişe bağlanır.
+  async function addressSaved(id: string | null) {
+    const list = await reloadAddresses();
+    const created = list?.find((item) => item.id === id) ?? (id === null ? list?.[list.length - 1] : undefined);
+    if (created) await chooseAddress(created);
+  }
+
+  // Kayıtlı adres düzenlendi: liste yenilenir, müşteri adresini seçer.
+  async function addressEdited() {
+    await reloadAddresses();
+    setNotice({ status: 'ok', message: 'Adres güncellendi.' });
+  }
+
+  // auto: tek seçenek kendiliğinden seçildi — müşteriye söylenir ("Kargo: Aras Kargo").
+  async function chooseShipping(choice: Choice, auto = false) {
+    const result = await run(() => checkout.setShipping(choice.id));
+    if (result === null) return;
+    if (!result.ok) {
+      setNotice({ status: 'error', message: result.message });
+      return;
+    }
+    setAutoShipping(auto);
+    setShipping(choice);
+    // Kargo değişince ödeme yöntemleri yeniden okunur ve seçilir.
+    setPayment(null);
+    setPaymentOption(null);
+    go(nextStep('shipping', effective, hasPhone), auto ? [...notes, `Kargo: ${choice.label}${choice.detail ? ` (${choice.detail})` : ''}.`] : []);
+  }
+
+  async function choosePayment(choice: Choice, option: ChoiceOption | null) {
+    // Alt seçenekleri olan yöntemde önce alt seçenek sorulur (ör. kapıda ödeme: nakit / kart).
+    if (option === null && choice.options && choice.options.length > 0) {
+      setPendingPayment(choice);
+      setNotice(null);
+      return;
+    }
+    const result = await run(() => (option ? checkout.setPayment(choice.id, option.id) : checkout.setPayment(choice.id)));
+    if (result === null) return;
+    if (!result.ok) {
+      setNotice({ status: 'error', message: result.message });
+      return;
+    }
+    setPayment(choice);
+    setPaymentOption(option);
+    go(nextStep('payment', effective, hasPhone));
+  }
+
+  function answerPhone(confirmed: boolean) {
+    setPhoneConfirmed(confirmed);
+    go(nextStep('phone', effective, true));
+  }
+
+  // "Hayır, başka numara": numara alanı açılır (adres düzenlenebiliyorsa); yoksa numara ödeme sayfasında değişir.
+  function otherPhone(): CommandReply {
+    if (capabilities.editAddress && address) {
+      setPhoneForm(true);
+      setPhoneError(null);
+      setNotice(null);
+      return { reply: 'Yeni numaranı aşağıdaki alana yaz.', speech: 'Yeni numaranı güvenliğin için aşağıdaki alana elle yaz.' };
+    }
+    answerPhone(false);
+    return { reply: 'Tamam, numarayı ödeme sayfasında değiştirebilirsin.' };
+  }
+
+  // Yeni numara seçilen adrese kaydedilir (T-Soft'ta siparişe özel telefon alanı yok; numara adresten okunuyor):
+  // adresin mağazadaki değerleri + yeni numara → address/save/{ID}; sipariş adrese bağlıysa yeniden bağlanır. Numara
+  // sadece bu istekte ve bileşenin hafızasında.
+  async function savePhone(e: FormEvent) {
+    e.preventDefault();
+    const target = address;
+    if (!target) return;
+    const digits = (phoneRef.current?.value ?? '').replace(/\D/g, '');
+    if (!PHONE_PATTERN.test(digits)) {
+      setPhoneError(PHONE_FORMAT);
+      return;
+    }
+    const phone = `0${digits.slice(-10)}`;
+
+    const result = await run(async (): Promise<SaveAddressResult> => {
+      const values = await checkout.address(target.id);
+      if (values === null) return { status: 'error', message: 'Adresin şu an okunamadı; numarayı ödeme sayfasında değiştirebilirsin.', errors: {} };
+      const saved = await checkout.saveAddress({ ...values, mobile_phone: phone }, target.id);
+      if (saved.status === 'ok' && bound && capabilities.setAddress) await checkout.setAddress(target.id).catch(() => null);
+      return saved;
+    });
+    if (result === null) return;
+
+    if (result.status === 'ok') {
+      if (phoneRef.current) phoneRef.current.value = '';
+      setAddress({ ...target, phone });
+      setPhoneConfirmed(true);
+      go(nextStep('phone', effective, true), [PHONE_SAVED]);
+      return;
+    }
+    if (result.status === 'site') {
+      setNotice({ status: 'site', message: result.message, url: result.url });
+      return;
+    }
+    setPhoneError(result.errors.mobile_phone ?? result.message ?? Object.values(result.errors)[0] ?? 'Numara kaydedilemedi, birazdan tekrar dener misin?');
+  }
+
+  function complete() {
+    if (!orderUrl) return;
+    onComplete?.();
+    navigation.go(orderUrl);
+  }
+
+  // Sohbet içi son onay: sadece kutu işaretliyken butona elle basınca. İstek bir kez gider (placing); hata olursa ödeme
+  // sayfasına geçilir.
+  async function placeOrder() {
+    if (placing.current || !accepted || !payment || !checkout.placeOrder) return;
+    placing.current = true;
+    setBusy(true);
+    let failure: { message: string; url: string | null };
+    try {
+      const result = await checkout.placeOrder({ paymentId: payment.id, optionId: paymentOption?.id ?? null });
+      if (result.status === 'ok') {
+        onCartChanged();
+        onOrdered?.({ orderNumber: result.orderNumber, ordersUrl: result.ordersUrl });
+        return;
+      }
+      failure = { message: result.message, url: result.url ?? orderUrl };
+    } catch {
+      failure = { message: 'Sipariş burada tamamlanamadı; ödeme sayfasında devam edebilirsin.', url: orderUrl };
+    } finally {
+      setBusy(false);
+    }
+    onComplete?.(failure.message);
+    if (failure.url) navigation.go(failure.url);
+  }
+
+  // Yazılı / sesli komut: butonla aynı işi yapar.
+  async function handleCommand(text: string): Promise<CommandReply | null> {
+    const command = parseCommand(text);
+
+    if (confirmCancel) {
+      if (command?.type === 'yes' || command?.type === 'cancel') {
+        onCancel();
+        return { reply: null, speech: 'Tamam, sipariş hazırlığını bıraktım; sepetin olduğu gibi duruyor.' };
+      }
+      if (command?.type === 'no' || command?.type === 'continue') {
+        setConfirmCancel(false);
+        return { reply: 'Devam ediyoruz.' };
+      }
+      return null;
+    }
+    if (command?.type === 'cancel') {
+      setConfirmCancel(true);
+      return { reply: CANCEL_QUESTION, speech: `${CANCEL_QUESTION} Evet ya da hayır.` };
+    }
+    if (busy || placing.current) return null;
+
+    if (!loggedIn) {
+      if (command?.type === 'login') {
+        onLogin();
+        return { reply: null, speech: 'Giriş formunu açtım. Güvenliğin için bilgileri elle yaz.' };
+      }
+      if (command?.type === 'register') {
+        onRegister();
+        return { reply: null, speech: 'Üyelik formunu açtım. Güvenliğin için bilgileri elle yaz.' };
+      }
+      return null;
+    }
+
+    if (command?.type === 'back') {
+      if (step === 'payment' && pendingPayment) {
+        setPendingPayment(null);
+        return { reply: 'Ödeme yöntemlerine döndüm.' };
+      }
+      if (step === 'phone' && phoneForm) {
+        setPhoneForm(false);
+        setPhoneError(null);
+        return { reply: 'Telefon sorusuna döndüm.' };
+      }
+      if (step === 'address' && addressForm !== null) return null;
+      if (!previous) return { reply: 'Bu ilk adım; geri gidilecek adım yok.' };
+      queued.current = null;
+      go(previous);
+      return { reply: 'Bir önceki adıma döndüm.' };
+    }
+    // "adreslerim": kartın adres adımı (Düzenle ve yeni adres orada).
+    if (command?.type === 'addresses') {
+      if (step !== 'address') {
+        queued.current = null;
+        go('address');
+      }
+      return { reply: 'Kayıtlı adreslerin kartta; düzenlemek için "Düzenle"ye basabilirsin.' };
+    }
+    if (command?.type === 'goOrderPage') {
+      if (!orderUrl) return { reply: 'Ödeme sayfası bulunamadı; sepet sayfasından devam edebilirsin.' };
+      complete();
+      return { reply: null, speech: 'Ödeme sayfasını açıyorum.' };
+    }
+
+    switch (step) {
+      case 'summary': {
+        const canProceed = summary && summary.lines.length > 0 && !summary.locked && summary.minimumOrder === null;
+        if ((command?.type === 'continue' || command?.type === 'yes') && canProceed) {
+          go('address');
+          return { reply: 'Tamam, adrese geçiyoruz.' };
+        }
+        // İleri sarma: "birinci adres", "ev adresi" (+ sonraki adımların sözleri).
+        if (canProceed && command === null && (ordinalIn(text) !== null || wordsOf(text).some((word) => word.startsWith('adres')))) {
+          queued.current = { text, waiting: null };
+          go('address');
+          return { reply: null };
+        }
+        break;
+      }
+      case 'address': {
+        if (addressForm !== null) return null;
+        if (command?.type === 'newAddress' && capabilities.addAddress) {
+          setAddressForm({ mode: 'new' });
+          return { reply: 'Yeni adres formunu açtım.', speech: 'Yeni adres formunu açtım. Güvenliğin için bilgileri elle yaz.' };
+        }
+        if (command?.type === 'continue' && (addresses === null || addresses?.length === 0)) {
+          go('finish');
+          return { reply: 'Tamam.' };
+        }
+        if (command === null) {
+          const reply = await answerStep(text, true);
+          if (reply !== null) return { reply };
+        }
+        break;
+      }
+      case 'phone': {
+        if (phoneForm) return null;
+        if (command?.type === 'yes') {
+          answerPhone(true);
+          return { reply: 'Tamam, bu numara kullanılacak.' };
+        }
+        if (command?.type === 'no') return otherPhone();
+        if (command === null) {
+          const reply = await answerStep(text, true);
+          if (reply !== null) return { reply };
+          // Cümle sonraki adımlara ait ("kapıda nakit"): saklanır, önce telefon sorulur.
+          if (hasLaterHint(text)) {
+            queued.current = { text, waiting: 'phone' };
+            return { reply: `Önce telefon: ${phoneQuestion()}`, speech: `Önce telefon. ${phoneQuestion()} Evet ya da başka numara.` };
+          }
+        }
+        break;
+      }
+      case 'shipping':
+      case 'payment': {
+        const choices = options?.choices ?? [];
+        if (command?.type === 'continue' && choices.length === 0) {
+          go('finish');
+          return { reply: 'Tamam.' };
+        }
+        if (command === null) {
+          const reply = await answerStep(text, true);
+          if (reply !== null) return { reply };
+          if (step === 'shipping' && choices.length > 1 && hasPaymentHint(text)) {
+            queued.current = { text, waiting: 'shipping' };
+            const list = choices.map((choice) => choice.label).join(' mi, ');
+            return { reply: `Önce kargoyu seçelim: ${list} mi?` };
+          }
+        }
+        break;
+      }
+      case 'finish':
+        // Sohbet içi son onay sadece elle: komut onay vermez.
+        if (inChatBase && agreements) {
+          if (command?.type === 'complete' || command?.type === 'continue' || command?.type === 'yes') return { reply: FINAL_BY_HAND };
+          break;
+        }
+        if ((command?.type === 'complete' || command?.type === 'continue' || command?.type === 'yes') && orderUrl) {
+          complete();
+          return { reply: null, speech: 'Ödeme sayfasını açıyorum. Son onayı ve sözleşmeleri orada verebilirsin.' };
+        }
+        break;
+    }
+
+    if (command?.type === 'complete') return { reply: 'Önce bu adımı bitirelim.' };
+    return null;
+  }
+
+  // İleri sarma: bekleyen söz bu adımda denenir; cevap yoksa söz bekler, adımın sorusu sorulur.
+  async function advance(text: string) {
+    const reply = await answerStep(text, false);
+    if (reply === null) queued.current = { text, waiting: step };
+  }
+
+  // Cümlenin bu adıma ait kısmı: cevap bulunursa adım işlenir, kalan söz sonraki adımlara geçer (queued) ve onay metni
+  // döner; bulunamazsa null. direct: müşteri bu adımın sorusuna cevap veriyor — sıra sözü geçerli, soru cümlesi seçim
+  // sayılmaz ("aras kargo ne zaman gelir").
+  async function answerStep(text: string, direct: boolean): Promise<string | null> {
+    const loose = !direct || !looksLikeQuestion(text);
+    // Doğrudan cevapta daha önce saklanan söz (ör. telefon adımında söylenen "kapıda nakit") korunur.
+    const carry = direct ? (queued.current?.text ?? null) : null;
+    const pass = (rest: string | null) => {
+      const next = [carry, rest].filter((part): part is string => part !== null && part !== '').join(' ');
+      queued.current = next === '' ? null : { text: next, waiting: step };
+    };
+
+    switch (step) {
+      case 'address': {
+        const list = addresses ?? [];
+        const labels = list.map((item) => [item.title, item.detail]);
+        const index = matchChoice(text, labels) ?? (loose ? matchChoiceLoose(text, labels) : null);
+        if (index === null) return null;
+        const chosen = list[index];
+        pass(restAfter(text, [chosen.title, chosen.detail]));
+        await chooseAddress(chosen);
+        return `„${chosen.title}” adresi seçildi.`;
+      }
+      case 'phone': {
+        if (phoneForm) return null;
+        const answer = phoneAnswer(text);
+        if (answer === null) return null;
+        pass(restAfter(text, [...PHONE_WORDS, 'baska', 'farkli', 'yeni', 'diger', 'degistir']));
+        if (answer) {
+          answerPhone(true);
+          return 'Tamam, bu numara kullanılacak.';
+        }
+        return otherPhone().reply;
+      }
+      case 'shipping': {
+        const choices = options?.choices ?? [];
+        const labels = choices.map((choice) => [choice.label, choice.detail ?? '']);
+        const index = (direct ? matchChoice(text, labels) : null) ?? (loose ? matchChoiceLoose(text, labels) : null);
+        if (index === null) return null;
+        const choice = choices[index];
+        pass(restAfter(text, [choice.label, 'kargo']));
+        await chooseShipping(choice);
+        return `${choice.label} seçildi.`;
+      }
+      case 'payment': {
+        if (pendingPayment?.options) {
+          const labels = pendingPayment.options.map((option) => [option.label]);
+          const optionIndex = (direct ? matchChoice(text, labels) : null) ?? (loose ? matchChoiceLoose(text, labels) : null);
+          if (optionIndex === null) return null;
+          const chosenPayment = pendingPayment;
+          const option = chosenPayment.options![optionIndex];
+          pass(null);
+          await choosePayment(chosenPayment, option);
+          return `${chosenPayment.label} · ${option.label} seçildi.`;
+        }
+        const choices = options?.choices ?? [];
+        const labels = choices.map((choice) => [choice.label, choice.detail ?? '', ...(choice.options ?? []).map((o) => o.label)]);
+        // Eşitlikte (ör. "kredi kartı": "Kredi kartı" yöntemi ve kapıda ödemenin "Kredi kartı (kapıda)" seçeneği) yöntemin
+        // kendi adı belirler.
+        const own = choices.map((choice) => [choice.label, choice.detail ?? '']);
+        const index =
+          (direct ? matchChoice(text, labels) : null) ??
+          (loose ? matchChoiceLoose(text, labels) : null) ??
+          (direct ? matchChoice(text, own) : null) ??
+          (loose ? matchChoiceLoose(text, own) : null);
+        if (index === null) return null;
+        const choice = choices[index];
+        // "kapıda nakit": yöntem ve alt seçenek birlikte (yöntemin kendi adındaki sözler alt seçeneği belirlemez).
+        const option = optionIn(text, choice);
+        pass(null);
+        await choosePayment(choice, option);
+        return option ? `${choice.label} · ${option.label} seçildi.` : `${choice.label} seçildi.`;
+      }
+      default:
+        return null;
+    }
+  }
+
+  function optionIn(text: string, choice: Choice): ChoiceOption | null {
+    if (!choice.options) return null;
+    const own = wordsOf(choice.label);
+    const spoken = wordsOf(text).filter((word) => !own.some((label) => sameWord(word, label)));
+    const scored = choice.options.map((option) => ({
+      option,
+      score: spoken.filter((word) => wordsOf(option.label).some((label) => !own.includes(label) && sameWord(word, label))).length,
+    }));
+    const best = Math.max(0, ...scored.map((item) => item.score));
+    const top = scored.filter((item) => item.score === best);
+    return best > 0 && top.length === 1 ? top[0].option : null;
+  }
+
+  function hasPaymentHint(text: string): boolean {
+    return wordsOf(text).some((word) => PAYMENT_HINTS.some((hint) => word.startsWith(hint)));
+  }
+
+  // Sonraki adımların sözü: ödeme yöntemi, kargo.
+  function hasLaterHint(text: string): boolean {
+    return hasPaymentHint(text) || wordsOf(text).some((word) => word.startsWith('kargo'));
+  }
+
+  // "Siparişte sonu 47 olan numaran kullanılsın mı?" (numaranın tamamı okunmaz).
+  function phoneQuestion(): string {
+    const digits = (address?.phone ?? '').replace(/\D/g, '');
+    return bound
+      ? `Siparişte sonu ${digits.slice(-2)} olan numaran kullanılsın mı?`
+      : `Ödeme sayfasında sonu ${digits.slice(-2)} olan numaranı mı kullanacaksın?`;
+  }
+
+  // Adımın kısa tarifi (sesli mod okur). Telefon numarası, ad soyad ve açık adres okunmaz. İleri sarma sürerken null.
+  function describeStep(): string | null {
+    const text = describeCurrent();
+    return text === null ? null : [...notes, text].join(' ');
+  }
+
+  function describeCurrent(): string | null {
+    if (pendingStep.current !== null && pendingStep.current !== step) return null;
+    if (queued.current !== null && queued.current.waiting !== step && step !== 'finish') return null;
+    if (confirmCancel) return `${CANCEL_QUESTION} Evet ya da hayır.`;
+    if (!loggedIn) return 'Siparişi tamamlamak için giriş yapmalısın. "Giriş yap" ya da "üye ol" diyebilirsin.';
+
+    switch (step) {
+      case 'summary': {
+        if (summary === undefined) return null;
+        if (summary === null) return 'Sepet şu an okunamadı.';
+        if (summary.locked) return 'Ödeme sayfasında yarım kalmış bir işlemin var.';
+        if (summary.lines.length === 0) return 'Sepetin boş.';
+        const total = summary.rows.find((row) => row.kind === 'total')?.amount ?? null;
+        const count = summary.lines.reduce((sum, line) => sum + line.quantity, 0);
+        return `Sepetinde ${count} ürün var${total !== null ? `, genel toplam ${formatPrice(total)}` : ''}. Devam edelim mi?`;
+      }
+      case 'address': {
+        if (addressForm !== null) return 'Adres formunu güvenliğin için elle doldur.';
+        if (addresses === undefined) return null;
+        if (addresses === null || addresses.length === 0) return 'Kayıtlı adresin yok. "Yeni adres ekle" diyebilirsin.';
+        return `Siparişin hangi adrese gelsin? ${addresses.map((item, i) => `${i + 1}) ${item.title}${item.detail ? `, ${item.detail}` : ''}.`).join(' ')}`;
+      }
+      case 'phone':
+        if (phoneForm) return 'Yeni numaranı güvenliğin için aşağıdaki alana elle yaz.';
+        return `${phoneQuestion()} "Evet" ya da "başka numara" diyebilirsin.`;
+      case 'shipping':
+      case 'payment': {
+        if (options === undefined) return null;
+        if (step === 'payment' && pendingPayment?.options) {
+          return `${pendingPayment.label}: ${pendingPayment.options.map((option) => option.label).join(' mi, ')} mi?`;
+        }
+        const choices = options?.choices ?? [];
+        if (choices.length === 0) return `${options?.message ?? 'Bu adım ödeme sayfasında seçilecek.'} "Devam" diyebilirsin.`;
+        // Tek kargo kendiliğinden seçiliyor.
+        if (step === 'shipping' && choices.length === 1 && notice === null) return null;
+        const title = step === 'shipping' ? 'Kargo seçenekleri' : 'Ödeme yöntemleri';
+        return `${title}: ${choices.map((choice, i) => `${i + 1}) ${choice.label}${choice.detail ? `, ${choice.detail}` : ''}.`).join(' ')}`;
+      }
+      case 'finish': {
+        if (bound && orderSummary === undefined) return null;
+        if (inChatBase && agreements === undefined) return null;
+        const parts = [
+          address ? `adres ${address.title}` : null,
+          shipping ? `kargo ${shipping.label}` : null,
+          payment ? `ödeme ${payment.label}${paymentOption ? ` ${paymentOption.label}` : ''}` : null,
+        ].filter(Boolean);
+        const total = orderSummary?.rows.find((row) => row.kind === 'total')?.amount ?? null;
+        const summaryText = `Özet: ${parts.join(', ')}.${total !== null ? ` Genel toplam ${formatPrice(total)}.` : ''}`;
+        if (inChatBase && agreements) {
+          return `${summaryText} Siparişi burada onaylamak için sözleşmeleri okuyup kutuyu işaretle ve "Siparişi onayla"ya elle bas; ödeme sayfasında tamamlamak istersen "ödeme sayfasına geç" de.`;
+        }
+        return `${summaryText} "Siparişi tamamla" dersen ödeme sayfasına geçiyoruz.`;
+      }
+    }
+    return null;
+  }
+
+  const toFinish = (
+    <button type="button" className="tc-flow-button" onClick={() => go('finish')}>
+      Devam et
+    </button>
+  );
+
+  switch (step) {
+    case 'summary': {
+      if (summary === undefined) return <div className="tc-flow-note">Sepet özeti yükleniyor…</div>;
+      if (summary === null) {
+        return card(
+          <>
+            <div className="tc-flow-error">Sepet şu an okunamadı.</div>
+            {cartUrl && (
+              <div className="tc-flow-actions">
+                <a className="tc-cart-link" href={cartUrl}>Sepete git</a>
+              </div>
+            )}
+          </>,
+        );
+      }
+      if (summary.locked) {
+        return card(
+          <>
+            <div className="tc-flow-note">Ödeme sayfasında yarım kalmış bir işlemin var.</div>
+            {orderUrl && (
+              <div className="tc-flow-actions">
+                <a className="tc-cart-link" href={orderUrl}>Ödeme sayfasına git</a>
+              </div>
+            )}
+          </>,
+        );
+      }
+      if (summary.lines.length === 0) {
+        return card(<div className="tc-flow-note">Sepetin boş. Önce sepetine ürün ekleyebilirsin.</div>);
+      }
+
+      return card(
+        <>
+          <ul className="tc-summary-lines" aria-label="Sepetindeki ürünler">
+            {summary.lines.map((line, index) => (
+              <li key={index}>
+                <span>
+                  {line.title}
+                  {line.variantName ? ` · ${line.variantName}` : ''} × {line.quantity}
+                </span>
+                {line.lineTotal !== null && <span>{formatPrice(line.lineTotal)}</span>}
+              </li>
+            ))}
+          </ul>
+          <SummaryRows rows={summary.rows} label="Sepet özeti" />
+
+          {summary.couponCode ? (
+            <div className="tc-flow-actions">
+              <span className="tc-flow-note">İndirim kodu: {summary.couponCode}</span>
+              <button type="button" className="tc-link-button" onClick={() => void applyCoupon('')} disabled={busy}>
+                Kaldır
+              </button>
+            </div>
+          ) : (
+            summary.couponAvailable && (
+              <form className="tc-coupon" onSubmit={handleCoupon} onKeyDown={stopKeys} onKeyUp={stopKeys} noValidate>
+                <input ref={couponRef} className="tc-field-input" placeholder="İndirim kodu (isteğe bağlı)" aria-label="İndirim kodu" maxLength={40} />
+                <button type="submit" className="tc-flow-button tc-flow-button-secondary" disabled={busy}>
+                  Uygula
+                </button>
+              </form>
+            )
+          )}
+          {noticeView}
+          {cartUrl && (
+            <div className="tc-flow-hint">
+              Hediye paketi ve puan kullanımı için:{' '}
+              <a className="tc-cart-link" href={cartUrl}>
+                Sepet sayfası
+              </a>
+            </div>
+          )}
+          {summary.minimumOrder !== null && (
+            <div className="tc-flow-error">Bu mağazada en az {formatPrice(summary.minimumOrder)} tutarında sipariş verilebiliyor.</div>
+          )}
+          <div className="tc-flow-actions">
+            <button type="button" className="tc-flow-button" onClick={() => go('address')} disabled={busy || summary.minimumOrder !== null}>
+              Devam et
+            </button>
+          </div>
+        </>,
+      );
+    }
+
+    case 'address': {
+      if (addressForm !== null) {
+        // Formun kendi "Vazgeç"i adres listesine döner (kartın Vazgeç'i form açıkken yok).
+        return (
+          <AddressFormCard
+            key={addressForm.mode === 'edit' ? `edit-${addressForm.id}` : 'new'}
+            checkout={checkout}
+            editId={addressForm.mode === 'edit' ? addressForm.id : undefined}
+            onSaved={(id) => void (addressForm.mode === 'edit' ? addressEdited() : addressSaved(id))}
+            onCancel={() => setAddressForm(null)}
+          />
+        );
+      }
+      if (addresses === undefined) return <div className="tc-flow-note">Adreslerin yükleniyor…</div>;
+      const manageUrl = checkout.newAddressUrl();
+      const addButton = capabilities.addAddress && (
+        <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={() => setAddressForm({ mode: 'new' })} disabled={busy}>
+          Yeni adres ekle
+        </button>
+      );
+
+      if (addresses === null || addresses.length === 0) {
+        return card(
+          <>
+            <div className="tc-flow-note">
+              {addresses === null ? 'Kayıtlı adreslerin şu an okunamadı.' : 'Kayıtlı adresin yok.'}
+            </div>
+            <div className="tc-flow-actions">
+              {addButton}
+              {toFinish}
+              {back}
+            </div>
+          </>,
+        );
+      }
+
+      return card(
+        <>
+          <div className="tc-flow-note">
+            {capabilities.setAddress
+              ? 'Siparişin hangi adrese gelsin?'
+              : 'Ödeme sayfasında hangi kayıtlı adresi seçeceksin? Seçtiğini son adımda hatırlatırım (adres buradan mağazaya gönderilmez).'}
+          </div>
+          <div className="tc-choice-list" role="list">
+            {addresses.map((item) => (
+              <div key={item.id} role="listitem" className="tc-choice-row">
+                <button type="button" className="tc-choice" onClick={() => void chooseAddress(item)} disabled={busy}>
+                  <span>{item.title}</span>
+                  {item.detail && <span className="tc-choice-detail">{item.detail}</span>}
+                  {item.name && <span className="tc-choice-detail">{item.name}</span>}
+                  {item.line && <span className="tc-choice-detail">{item.line}</span>}
+                </button>
+                {capabilities.editAddress && (
+                  <button
+                    type="button"
+                    className="tc-link-button tc-choice-edit"
+                    onClick={() => setAddressForm({ mode: 'edit', id: item.id })}
+                    disabled={busy}
+                    title={`„${item.title}” adresini düzenle`}
+                  >
+                    Düzenle
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {noticeView}
+          <div className="tc-flow-actions">
+            {addButton}
+            {manageUrl && (
+              <a className="tc-cart-link" href={manageUrl}>
+                Adreslerim
+              </a>
+            )}
+            {back}
+          </div>
+        </>,
+      );
+    }
+
+    case 'phone': {
+      const masked = maskPhone(address?.phone ?? null);
+      if (phoneForm && address) {
+        // Numara sadece bu alanda (bileşenin hafızası) ve adres kaydında; mesaja, oturuma, bizim backend'e gitmez.
+        return card(
+          <form className="tc-phone-form" onSubmit={(e) => void savePhone(e)} onKeyDown={stopKeys} onKeyUp={stopKeys} noValidate>
+            <label className="tc-field">
+              <span className="tc-field-label">Yeni cep telefonu</span>
+              <input
+                ref={phoneRef}
+                className="tc-field-input"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                placeholder="05XX XXX XX XX"
+                maxLength={20}
+                aria-invalid={phoneError ? true : undefined}
+                onInput={() => phoneError && setPhoneError(null)}
+              />
+              {phoneError && (
+                <span className="tc-flow-error" role="alert">
+                  {phoneError}
+                </span>
+              )}
+            </label>
+            <div className="tc-flow-hint">Numara „{address.title}” adresine kaydedilir ve siparişte kullanılır.</div>
+            {noticeView}
+            <div className="tc-flow-actions">
+              <button type="submit" className="tc-flow-button" disabled={busy}>
+                Kaydet ve devam et
+              </button>
+              <button
+                type="button"
+                className="tc-flow-button tc-flow-button-secondary"
+                onClick={() => {
+                  setPhoneForm(false);
+                  setPhoneError(null);
+                  setNotice(null);
+                }}
+                disabled={busy}
+              >
+                Geri
+              </button>
+            </div>
+          </form>,
+        );
+      }
+      return card(
+        <>
+          <div className="tc-flow-note">
+            {bound
+              ? `Siparişte ${masked} numarası kullanılsın mı?`
+              : `Bu adreste kayıtlı numara: ${masked}. Ödeme sayfasında bu numarayı mı kullanacaksın?`}
+          </div>
+          <div className="tc-flow-actions">
+            <button type="button" className="tc-flow-button" onClick={() => answerPhone(true)}>
+              Evet
+            </button>
+            <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={() => void otherPhone()}>
+              Hayır, başka numara
+            </button>
+            {back}
+          </div>
+        </>,
+      );
+    }
+
+    case 'shipping':
+    case 'payment': {
+      if (options === undefined) return <div className="tc-flow-note">Seçenekler yükleniyor…</div>;
+
+      // Ödeme yönteminin alt seçeneği (ör. kapıda ödeme: nakit / kart).
+      if (step === 'payment' && pendingPayment?.options) {
+        const chosen = pendingPayment;
+        return card(
+          <>
+            <div className="tc-flow-note">{chosen.label}: nasıl ödeyeceksin?</div>
+            <div className="tc-choice-list" role="list">
+              {(chosen.options ?? []).map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="listitem"
+                  className={`tc-choice${option.preselected ? ' tc-choice-selected' : ''}`}
+                  onClick={() => void choosePayment(chosen, option)}
+                  disabled={busy}
+                >
+                  <span>{option.label}</span>
+                </button>
+              ))}
+            </div>
+            {noticeView}
+            <div className="tc-flow-actions">
+              {backButton(() => {
+                setPendingPayment(null);
+                setNotice(null);
+              })}
+            </div>
+          </>,
+        );
+      }
+
+      const choices = options?.choices ?? [];
+      if (choices.length === 0) {
+        return card(
+          <>
+            <div className="tc-flow-note">
+              {options?.message ?? `${step === 'shipping' ? 'Kargo seçeneği' : 'Ödeme yöntemi'} ödeme sayfasında seçilecek.`}
+            </div>
+            <div className="tc-flow-actions">
+              {toFinish}
+              {back}
+            </div>
+          </>,
+        );
+      }
+      return card(
+        <>
+          <div className="tc-flow-note">{step === 'shipping' ? 'Kargo seçeneğini seç:' : 'Ödeme yöntemini seç:'}</div>
+          {options?.message && <div className="tc-flow-hint">{options.message}</div>}
+          <div className="tc-choice-list" role="list">
+            {choices.map((choice) => (
+              <button
+                key={choice.id}
+                type="button"
+                role="listitem"
+                className={`tc-choice${choice.preselected ? ' tc-choice-selected' : ''}`}
+                onClick={() => void (step === 'shipping' ? chooseShipping(choice) : choosePayment(choice, null))}
+                disabled={busy}
+              >
+                <span>{choice.label}</span>
+                {choice.detail && <span className="tc-choice-detail">{choice.detail}</span>}
+                {choice.options && <span className="tc-choice-detail">{choice.options.map((option) => option.label).join(' / ')}</span>}
+                {choice.note && <span className="tc-choice-detail">{choice.note}</span>}
+              </button>
+            ))}
+          </div>
+          {noticeView}
+          {back && <div className="tc-flow-actions">{back}</div>}
+        </>,
+      );
+    }
+
+    case 'finish': {
+      const masked = maskPhone(address?.phone ?? null);
+      // Sohbet içi son onay: bayrak açık, kart dışı yöntem, mağazanın özeti ve sözleşmeler okundu.
+      const inChat = inChatBase && Array.isArray(agreements) && agreements.length > 0 && Boolean(orderSummary);
+      return card(
+        <>
+          {/* Adres bağlanamadıysa "seçildi" izlenimi verilmez: ödeme sayfası için hatırlatma. */}
+          {address && !bound && (
+            <div className="tc-flow-note">
+              Ödeme sayfasında şu adresi seç: „{address.title}”{address.detail ? ` (${address.detail})` : ''}
+              {masked ? (phoneConfirmed === false ? ' ve numarayı orada değiştir.' : ` ve ${masked} numarasını seç.`) : '.'}
+            </div>
+          )}
+          <dl className="tc-review">
+            {address && bound && (
+              <div className="tc-review-row">
+                <dt>Teslimat adresi</dt>
+                <dd>
+                  {address.title}
+                  {address.detail ? ` (${address.detail})` : ''}
+                </dd>
+              </div>
+            )}
+            {masked && bound && (
+              <div className="tc-review-row">
+                <dt>Telefon</dt>
+                <dd>{phoneConfirmed === false ? 'Ödeme sayfasında değiştireceksin' : masked}</dd>
+              </div>
+            )}
+            {shipping && (
+              <div className="tc-review-row">
+                <dt>Kargo</dt>
+                <dd>{shipping.label}</dd>
+              </div>
+            )}
+            {payment && (
+              <div className="tc-review-row">
+                <dt>Ödeme</dt>
+                <dd>
+                  {payment.label}
+                  {paymentOption ? ` · ${paymentOption.label}` : ''}
+                </dd>
+              </div>
+            )}
+          </dl>
+          {payment?.note && <div className="tc-flow-note">{payment.note}</div>}
+          {inChat && summary && summary.lines.length > 0 && (
+            <ul className="tc-summary-lines" aria-label="Siparişindeki ürünler">
+              {summary.lines.map((line, index) => (
+                <li key={index}>
+                  <span>
+                    {line.title}
+                    {line.variantName ? ` · ${line.variantName}` : ''} × {line.quantity}
+                  </span>
+                  {line.lineTotal !== null && <span>{formatPrice(line.lineTotal)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {bound && orderSummary === undefined && <div className="tc-flow-hint">Mağazanın sipariş özeti yükleniyor…</div>}
+          {bound && orderSummary && <SummaryRows rows={orderSummary.rows} label="Sipariş özeti" />}
+          {inChatBase && agreements === undefined && <div className="tc-flow-hint">Sözleşmeler yükleniyor…</div>}
+          {inChat && agreements ? (
+            <>
+              <div className="tc-agreements">
+                {agreements.map((agreement) => (
+                  <section key={agreement.title} className="tc-agreement" aria-label={agreement.title}>
+                    <div className="tc-agreement-title">{agreement.title}</div>
+                    <div className="tc-agreement-text" tabIndex={0}>
+                      {agreement.text}
+                    </div>
+                  </section>
+                ))}
+              </div>
+              <label className="tc-agreement-check">
+                <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} disabled={busy} />
+                <span>{agreementNames(agreements)} okudum ve onaylıyorum.</span>
+              </label>
+              {noticeView}
+              <div className="tc-flow-actions">
+                <button type="button" className="tc-flow-button" onClick={() => void placeOrder()} disabled={!accepted || busy}>
+                  Siparişi onayla (ödeme yükümlülüğü doğar)
+                </button>
+                {orderUrl && (
+                  <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={complete} disabled={busy}>
+                    Ödeme sayfasında tamamla
+                  </button>
+                )}
+                {back}
+              </div>
+            </>
+          ) : (
+            <>
+              {inChatBase && agreements === null && (
+                <div className="tc-flow-hint">Sözleşmeler şu an okunamadı; siparişi ödeme sayfasında tamamlayabilirsin.</div>
+              )}
+              <div className="tc-flow-hint">Son onay, sözleşmeler ve ödeme mağazanın güvenli ödeme sayfasında yapılır.</div>
+              <div className="tc-flow-actions">
+                {orderUrl ? (
+                  <button
+                    type="button"
+                    className="tc-flow-button"
+                    // Önce akış tamamlanır (kart kapanır, tek mesaj), sonra ödeme sayfası açılır.
+                    onClick={complete}
+                    disabled={busy}
+                  >
+                    Siparişi tamamla
+                  </button>
+                ) : (
+                  <span className="tc-flow-error">Ödeme sayfası bulunamadı; sepet sayfasından devam edebilirsin.</span>
+                )}
+                {back}
+              </div>
+            </>
+          )}
+        </>,
+      );
+    }
+  }
+}
+
+// "Ön Bilgilendirme Formu'nu ve Mesafeli Satış Sözleşmesi'ni" (+ "ve Aydınlatma Metni'ni").
+function agreementNames(agreements: Agreement[]): string {
+  const names = agreements.map((agreement) => `${agreement.title}'${accusative(agreement.title)}`);
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ve ${names[names.length - 1]}`;
+}
+
+// Belirtme hâli eki (ünlü uyumu; son harf ünlüyse kaynaştırma "n"): Form → "u", Sözleşmesi → "ni", Metni → "ni".
+function accusative(word: string): string {
+  const lower = word.toLocaleLowerCase('tr-TR');
+  const vowels = lower.match(/[aeıioöuü]/g) ?? ['e'];
+  const last = vowels[vowels.length - 1];
+  const vowel = 'aı'.includes(last) ? 'ı' : 'ei'.includes(last) ? 'i' : 'ou'.includes(last) ? 'u' : 'ü';
+  return /[aeıioöuü]$/.test(lower) ? `n${vowel}` : vowel;
+}
+
+function SummaryRows({ rows, label }: { rows: SummaryRow[]; label: string }) {
+  return (
+    <ul className="tc-summary-lines" aria-label={label}>
+      {rows.map((row) => (
+        <li key={`${row.kind}-${row.label}`} className={row.kind === 'total' ? 'tc-summary-total' : undefined}>
+          <span>{row.label}</span>
+          <span>{row.note ?? (row.amount !== null ? formatPrice(row.amount) : '')}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

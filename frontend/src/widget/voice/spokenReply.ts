@@ -1,0 +1,50 @@
+import { cartSummaryText } from '../cart/summaryText';
+import type { CartAdapter } from '../cart/types';
+import type { ProductCard, WidgetMessage } from '../types';
+import { cleanForSpeech, firstSentences, speakPrice } from './text';
+
+// Botun cevabından sesli okunacak kısa metin (2026-11-23). Ekranda her şey olduğu gibi kalır; ses sadece özet:
+// - ürün kartları: kaç ürün + ilk 3 ürünün adı ve fiyatı ("3 ürün buldum. İlki …, 899 lira 90 kuruş. …"),
+// - sepet sorusu: listeyle aynı cevaptan sepet özeti (cartSummaryText — rakamı backend vermiyor),
+// - diğerleri: cevabın ilk 3 cümlesi, uzunsa "Devamı ekranda."
+
+const ORDINALS = ['İlki', 'İkincisi', 'Üçüncüsü'];
+
+export async function spokenReply(message: WidgetMessage, cart: CartAdapter | null): Promise<string> {
+  if (message.cartLink && cart) {
+    try {
+      const contents = await cart.getContents();
+      if (contents) return cleanForSpeech(cartSummaryText(contents));
+    } catch {
+      // Okunamazsa cevabın kendisi.
+    }
+  }
+
+  return replySpeech(message);
+}
+
+export function replySpeech(message: WidgetMessage): string {
+  const products = message.products ?? [];
+  // Sepete ekleme cevabında (onay kartı ya da doğrudan ekleme) ürün listesi değil cevabın kendisi okunur.
+  const cartAnswer = (message.cartRequests?.length ?? 0) > 0 || message.cartAdd !== undefined;
+  if (!message.error && products.length > 0 && !cartAnswer) return productSummary(products);
+
+  const text = firstSentences(cleanForSpeech(message.content));
+  if (text !== '') return text;
+
+  return products.length > 0 ? productSummary(products) : '';
+}
+
+export function productSummary(products: ProductCard[]): string {
+  const item = (product: ProductCard) => {
+    const price = speakPrice(product.price);
+    return price ? `${product.name.trim()}, ${price}` : product.name.trim();
+  };
+
+  if (products.length === 1) return `1 ürün buldum: ${item(products[0])}.`;
+
+  const listed = products.slice(0, 3).map((product, index) => `${ORDINALS[index]} ${item(product)}.`);
+  const rest = products.length > 3 ? ' Diğerleri ekranda.' : '';
+
+  return `${products.length} ürün buldum. ${listed.join(' ')}${rest}`;
+}

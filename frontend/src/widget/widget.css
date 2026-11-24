@@ -1,0 +1,1292 @@
+/* Shadow DOM içinde: temanın seçicileri buraya ulaşmaz, ama miras alınan özellikler (font, renk,
+   satır yüksekliği) host'tan geçer — bu yüzden :host sıfırlanır ve her şey açıkça verilir.
+   rem yerine px: temanın html { font-size } ayarı boyutları değiştirmesin. */
+:host {
+  all: initial;
+}
+
+.tc-root {
+  --tc-primary: #1d4ed8;
+  --tc-text: #1f2937;
+  --tc-muted: #888888;
+  --tc-bg: #ffffff;
+
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--tc-text);
+  text-align: left;
+  direction: ltr;
+}
+
+.tc-root *,
+.tc-root *::before,
+.tc-root *::after {
+  box-sizing: border-box;
+}
+
+.tc-widget {
+  position: relative;
+}
+
+.tc-bubble {
+  display: block;
+  width: 60px;
+  height: 60px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--tc-primary);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(29, 78, 216, 0.45);
+}
+
+.tc-panel {
+  position: absolute;
+  right: 0;
+  bottom: 76px;
+  width: min(380px, calc(100vw - 32px));
+  /* Kısa ekranda (yatay telefon, küçük dizüstü) panel üstten taşmasın: baloncuk + boşluklar ~120px.
+     dvh: mobil tarayıcının adres çubuğu açıkken görünen yükseklik; desteklemeyen tarayıcı vh satırında kalır. */
+  height: 520px;
+  /* --tc-lift: baloncuk sayfanın altındaki sabit bir öğenin (çerez onayı) üstüne çıktıysa o kadar (placement.ts). */
+  max-height: calc(100vh - 120px - var(--tc-lift, 0px));
+  max-height: calc(100dvh - 120px - var(--tc-lift, 0px));
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--tc-bg);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+
+.tc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* 2026-11-23 gece: hoparlör düğmesi eklendi; başlık kesilmesin diye boşluklar daraldı. */
+  padding: 12px 10px 12px 12px;
+  background: var(--tc-primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Dar panelde başlık metni kısalır, butonlar sığar ("Sesli konuş" eklendi, 2026-11-23). */
+.tc-header-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-header-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+
+.tc-header-button {
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.tc-close {
+  border: none;
+  font-size: 16px;
+}
+
+.tc-messages {
+  flex: 1;
+  /* Kısa panelde liste küçülüp kaydırılsın, input aşağı taşmasın. */
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+/* Sprint Bölüm 2: geçmiş paneli açıkken mesaj listesi gizli (display: flex, [hidden]'ı ezmesin). */
+.tc-messages[hidden] {
+  display: none;
+}
+
+.tc-history {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.tc-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tc-history-back {
+  border-color: #d1d5db;
+  color: var(--tc-primary);
+}
+
+.tc-history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tc-history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: none;
+  border-bottom: 1px solid #f1f1f1;
+  background: transparent;
+  color: var(--tc-text);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tc-history-item:hover,
+.tc-history-current {
+  background: #eef2ff;
+}
+
+.tc-history-title {
+  font-weight: 600;
+}
+
+.tc-history-meta {
+  font-size: 11px;
+  color: var(--tc-muted);
+}
+
+.tc-empty {
+  font-size: 13px;
+  color: var(--tc-muted);
+}
+
+.tc-message-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.tc-message {
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tc-message-user {
+  align-self: flex-end;
+  background: var(--tc-primary);
+  color: #ffffff;
+}
+
+.tc-message-assistant {
+  align-self: flex-start;
+  background: #f1f1f1;
+  color: var(--tc-text);
+}
+
+.tc-typing {
+  color: var(--tc-muted);
+}
+
+.tc-message-error {
+  background: #fdecec;
+  color: #9b1c1c;
+}
+
+.tc-products {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.tc-card {
+  padding: 10px 12px;
+  border: 1px solid #eeeeee;
+  border-radius: 10px;
+  background: var(--tc-bg);
+}
+
+/* Tur 5b: solda küçük kare fotoğraf (ya da baş harfli gri kutu), sağda bilgiler. */
+.tc-card-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.tc-card-media {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #e5e7eb;
+  text-decoration: none;
+}
+
+.tc-card-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tc-card-initial {
+  font-size: 20px;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.tc-card-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tc-card-name {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1d1d1d;
+  overflow-wrap: anywhere;
+}
+
+.tc-card-name-link {
+  text-decoration: none;
+}
+
+.tc-card-name-link:hover {
+  text-decoration: underline;
+}
+
+/* Karar K: seçimi ürün sayfasında yapılan ürün — "Sepete ekle" yerine aynı görünümde bağlantı. */
+.tc-page-link {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--tc-primary);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tc-card-meta,
+.tc-card-stock {
+  font-size: 12px;
+  color: var(--tc-muted);
+}
+
+.tc-card-meta {
+  margin-bottom: 4px;
+}
+
+.tc-card-price {
+  margin-bottom: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tc-primary);
+}
+
+.tc-card-price-from {
+  font-weight: 400;
+  font-size: 12px;
+}
+
+/* Sohbetten gelen sepete ekleme isteği: onay kartı (karar 6). */
+.tc-card-confirm {
+  border-color: var(--tc-primary);
+}
+
+/* 06: kartta seçim ve sepete ekleme. */
+.tc-cart {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tc-option-name {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--tc-muted);
+}
+
+.tc-option-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tc-opt {
+  position: relative;
+  min-width: 36px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--tc-text);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.tc-opt-selected {
+  border-color: var(--tc-primary);
+  background: var(--tc-primary);
+  color: #ffffff;
+}
+
+/* Mevcut seçimle uyuşmuyor: soluk ama basılabilir (H). Kesikli çerçeve: fark sadece renkle verilmesin. */
+.tc-opt-conflict {
+  border-style: dashed;
+  color: var(--tc-muted);
+}
+
+/* Hiçbir kombinasyonda stokta yok: çarpılı (yazı üstü çizili + çapraz çizgi), basılamaz. */
+.tc-opt-soldout {
+  color: #b0b0b0;
+  background: #f5f5f5;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.tc-opt-soldout::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: 50%;
+  border-top: 1px solid #b0b0b0;
+  transform: rotate(-20deg);
+  pointer-events: none;
+}
+
+.tc-cart-quantity,
+.tc-cart-hint {
+  font-size: 12px;
+  color: var(--tc-muted);
+}
+
+.tc-add {
+  align-self: flex-start;
+  margin: 0;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--tc-primary);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tc-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tc-cart-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.tc-cart-result a {
+  color: var(--tc-primary);
+  text-decoration: underline;
+}
+
+.tc-cart-link {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--tc-primary);
+  text-decoration: underline;
+}
+
+.tc-cart-ok {
+  color: #166534;
+}
+
+.tc-cart-error {
+  color: #9b1c1c;
+}
+
+/* Karar 6: "Geri al" bağlantı görünümlü buton. */
+.tc-link-button {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--tc-primary);
+  font-family: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tc-link-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Tur 8: sepet listesi. */
+.tc-cart-list {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid #eeeeee;
+  border-radius: 10px;
+  background: var(--tc-bg);
+  font-size: 12px;
+}
+
+.tc-cart-list[aria-busy='true'] {
+  opacity: 0.7;
+}
+
+.tc-cart-list-loading,
+.tc-cart-list-empty {
+  color: var(--tc-muted);
+}
+
+.tc-cart-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tc-cart-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+/* Paketin içindeki ürün: paketin altında girintili, sadece bilgi. */
+.tc-cart-line-part {
+  padding-left: 16px;
+}
+
+.tc-cart-line-media {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #e5e7eb;
+}
+
+.tc-cart-line-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tc-cart-line-media .tc-card-initial {
+  font-size: 16px;
+}
+
+.tc-cart-line-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tc-cart-line-title {
+  display: block;
+  font-weight: 600;
+  color: #1d1d1d;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.tc-cart-line-meta {
+  color: var(--tc-muted);
+}
+
+.tc-cart-line-bottom {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tc-cart-line-price {
+  font-weight: 700;
+  color: var(--tc-primary);
+}
+
+.tc-qty {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+
+.tc-qty-button {
+  width: 26px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #1d1d1d;
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tc-qty-button:disabled {
+  color: #c4c4c4;
+  cursor: default;
+}
+
+.tc-qty-value {
+  min-width: 22px;
+  text-align: center;
+}
+
+.tc-cart-remove {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--tc-muted);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tc-cart-remove:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tc-cart-list-footer {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tc-cart-list-total {
+  font-weight: 700;
+}
+
+.tc-input {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid #eeeeee;
+}
+
+.tc-input input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--tc-text);
+  font-family: inherit;
+  /* 16px altı: iOS Safari odaklanınca mağaza sayfasının tamamını yakınlaştırır. */
+  font-size: 16px;
+  line-height: 1.3;
+  outline: none;
+}
+
+.tc-input input:focus {
+  border-color: var(--tc-primary);
+}
+
+.tc-send {
+  margin: 0;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--tc-primary);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tc-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Sesli konuşma (voice/, 2026-11-23): başlıktaki buton, durum çubuğu, bas-konuş butonu, notlar. */
+.tc-voice-start {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 4px;
+  border-color: #ffffff;
+  background: #ffffff;
+  color: var(--tc-primary);
+}
+
+.tc-mic-icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+.tc-voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #dbe4ff;
+  background: #eef2ff;
+  font-size: 13px;
+}
+
+.tc-voice-dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tc-muted);
+}
+
+.tc-voice-bar[data-status='listening'] .tc-voice-dot {
+  background: #dc2626;
+  animation: tc-voice-pulse 1.2s ease-in-out infinite;
+}
+
+.tc-voice-bar[data-status='thinking'] .tc-voice-dot {
+  background: #f59e0b;
+  animation: tc-voice-pulse 0.8s ease-in-out infinite;
+}
+
+.tc-voice-bar[data-status='speaking'] .tc-voice-dot {
+  background: var(--tc-primary);
+  animation: tc-voice-pulse 0.6s ease-in-out infinite;
+}
+
+@keyframes tc-voice-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.75);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-voice-dot {
+    animation: none !important;
+  }
+}
+
+.tc-voice-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tc-voice-label {
+  font-weight: 600;
+}
+
+.tc-voice-heard {
+  overflow: hidden;
+  color: var(--tc-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-voice-button {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--tc-primary);
+  border-radius: 6px;
+  background: var(--tc-primary);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.tc-voice-button-end {
+  background: #ffffff;
+  color: var(--tc-primary);
+}
+
+.tc-voice-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tc-voice-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px 0;
+}
+
+.tc-voice-note {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #f3f4f6;
+  color: var(--tc-text);
+  font-size: 12px;
+}
+
+.tc-voice-notice {
+  background: #fef3c7;
+}
+
+.tc-voice-note .tc-link-button {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.tc-mic {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--tc-primary);
+  cursor: pointer;
+}
+
+.tc-mic-active {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.tc-mic:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Dar ekran (Tur 6 kararı 3): mesaj ve kart yazıları küçülür; input 16px kalır (iOS yakınlaştırması). */
+@media (max-width: 479px) {
+  .tc-message {
+    font-size: 13px;
+  }
+
+  .tc-empty {
+    font-size: 12px;
+  }
+
+  .tc-card {
+    padding: 8px 10px;
+  }
+
+  .tc-card-media {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+  }
+
+  .tc-card-name {
+    font-size: 12px;
+  }
+
+  .tc-card-meta,
+  .tc-card-stock {
+    font-size: 11px;
+  }
+
+  .tc-card-price {
+    font-size: 13px;
+  }
+}
+
+/* --- Sohbetten sipariş akışı (Tur A + Tur B): karşılama, giriş, üyelik, sipariş hazırlığı kartları. --- */
+.tc-flow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.tc-flow-button {
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--tc-primary);
+  border-radius: 8px;
+  background: var(--tc-primary);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.tc-flow-button-secondary {
+  background: #ffffff;
+  color: var(--tc-primary);
+}
+
+.tc-flow-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.tc-flow-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--tc-text);
+}
+
+.tc-flow-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--tc-muted);
+}
+
+.tc-flow-error {
+  display: block;
+  font-size: 12px;
+  color: #9b1c1c;
+}
+
+.tc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid #eeeeee;
+  border-radius: 10px;
+  background: var(--tc-bg);
+}
+
+.tc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tc-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tc-text);
+}
+
+.tc-field-input {
+  width: 100%;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--tc-text);
+  font-family: inherit;
+  /* 16px altı: iOS Safari odaklanınca sayfayı yakınlaştırır. */
+  font-size: 16px;
+  line-height: 1.3;
+  outline: none;
+}
+
+.tc-field-input:focus {
+  border-color: var(--tc-primary);
+}
+
+.tc-field-input[aria-invalid='true'] {
+  border-color: #9b1c1c;
+}
+
+.tc-segment {
+  display: flex;
+  gap: 4px;
+}
+
+.tc-segment-button {
+  flex: 1;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--tc-text);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tc-segment-selected {
+  border-color: var(--tc-primary);
+  color: var(--tc-primary);
+  font-weight: 600;
+}
+
+.tc-consents {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.tc-check {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.tc-check-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.tc-check-label input {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+}
+
+.tc-agreement {
+  display: block;
+  padding-left: 20px;
+}
+
+.tc-agreement-text {
+  display: block;
+  max-height: 140px;
+  margin-top: 4px;
+  padding: 6px 8px;
+  overflow-y: auto;
+  border: 1px solid #eeeeee;
+  border-radius: 6px;
+  background: #fafafa;
+  color: var(--tc-text);
+  font-size: 11px;
+  white-space: pre-line;
+}
+
+.tc-review {
+  margin: 0;
+  font-size: 12px;
+}
+
+.tc-review-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.tc-review-row dt {
+  color: var(--tc-muted);
+}
+
+.tc-review-row dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.tc-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tc-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--tc-text);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tc-choice-selected {
+  border-color: var(--tc-primary);
+  box-shadow: 0 0 0 1px var(--tc-primary);
+}
+
+/* Kayıtlı adres + yanında "Düzenle" (2026-11-23). */
+.tc-choice-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tc-choice-row .tc-choice {
+  flex: 1;
+  min-width: 0;
+}
+
+.tc-choice-row .tc-choice-detail {
+  overflow-wrap: anywhere;
+}
+
+.tc-choice-edit {
+  flex: none;
+}
+
+/* Sipariş kartının altındaki tek "Vazgeç" ve onay sorusu. */
+.tc-checkout-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
+  border-top: 1px solid #f3f4f6;
+}
+
+.tc-checkout-cancel {
+  padding: 8px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+}
+
+.tc-choice-detail {
+  font-size: 11px;
+  color: var(--tc-muted);
+}
+
+.tc-summary-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.tc-summary-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.tc-summary-total {
+  font-weight: 700;
+}
+
+.tc-coupon {
+  display: flex;
+  gap: 6px;
+}
+
+.tc-coupon .tc-field-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Karşılamadaki öneri kartının sebebi ("Sepetine eklemiştin") — öneri servisinden. */
+.tc-card-reason {
+  display: inline-block;
+  margin-bottom: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: var(--tc-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Widget'taki adres formu: çok satırlı adres ve açılır listeler. */
+.tc-field-textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+select.tc-field-input:disabled {
+  background: #f3f4f6;
+  color: var(--tc-muted);
+}
+
+/* "sepetimde ne var": yazılı cevap, listeyle aynı cevaptan (o anki sepet). */
+.tc-cart-list-summary {
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--tc-text);
+}
+
+/* 2026-11-23 gece: favori kalbi, seçenekli soru butonları, sepete ekleme sonrası sepet özeti. */
+.tc-fav {
+  float: right;
+  margin: -2px 0 0 6px;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: #9ca3af;
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tc-fav-active {
+  color: #e11d48;
+}
+
+.tc-question-options {
+  margin: 4px 0 2px;
+}
+
+.tc-cart-added-summary {
+  display: block;
+  margin-top: 2px;
+  color: var(--tc-muted);
+  font-size: 11px;
+}
+
+/* 2026-11-24: ödeme adımındaki (kilitli) sepetin notu. */
+.tc-cart-list-note {
+  margin: 4px 0;
+  font-size: 11px;
+  color: var(--tc-muted);
+}
+
+/* "adreslerim": adres kutusu buton değil (seçim yok; Düzenle yanında). */
+.tc-choice-static {
+  cursor: default;
+}
+
+/* Kendiliğinden yapılan iş notu ("Adresindeki telefon güncellendi.", "Kargo: Aras Kargo."). */
+.tc-flow-done {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+/* Telefon adımında "Hayır, başka numara" alanı. */
+.tc-phone-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Sohbet içi son onay (bayrakla): sözleşme metinleri kaydırılabilir kutularda, onay kutusu işaretsiz başlar. */
+.tc-agreements {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tc-agreement-title {
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tc-agreement-text {
+  max-height: 140px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.tc-agreement-text:focus-visible {
+  outline: 2px solid var(--tc-primary);
+  outline-offset: 1px;
+}
+
+.tc-agreement-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tc-agreement-check input {
+  flex: none;
+  margin-top: 2px;
+}

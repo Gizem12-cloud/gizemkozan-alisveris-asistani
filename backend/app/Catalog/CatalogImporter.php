@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Catalog;
+
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\Store;
+use Illuminate\Support\Facades\DB;
+
+// Eksiksiz okunmuş bir kataloğu mağazanın kayıtlarına yazar. Platformdan bağımsız; sadece o mağazanın
+// satırlarına dokunur (site kataloğu ve başka mağazalar etkilenmez).
+class CatalogImporter
+{
+    /**
+     * @return array{categories: int, products: int, variants: int, skipped: list<string>, deactivated: int, deactivated_categories: int, requires_product_page: int}
+     */
+    public function import(Store $store, CatalogSnapshot $snapshot): array
+    {
+        return DB::transaction(function () use ($store, $snapshot) {
+            $categoryIds = $this->importCategories($store, $snapshot->categories);
+
+            $variantCount = 0;
+            $skipped = [];
+
+            foreach ($snapshot->products as $data) {
+                $categoryId = $categoryIds[$data->categoryExternalId] ?? null;
+
+                // Kategorisi gelmeyen ürün (ör. pasif/gizli kategori) yazılamaz: category_id zorunlu.
+                if ($categoryId === null) {
+                    $skipped[] = $data->externalId;
+
+                    continue;
+                }
+
+                $product = Product::firstOrNew(['store_id' => $store->id, 'external_id' => $data->externalId]);
+                $product->fill([
+                    'category_id' => $categoryId,
+                    'name' => $data->name,
+                    'slug' => $data->slug,
+                    'price' => $data->price,
+                    // Adet bilinmiyor: stok 1/0 sadece var/yok demek (check_stock adet söylemez).
+                    'stock' => $data->inStock ? 1 : 0,
+                    'brand' => $data->brand,
+                    'color' => $data->color,
+                    'image_url' => $data->imageUrl,
+                    'page_url' => $data->pageUrl,
+                    'is_active' => true,
+                ]);
+
+                // Ürün sayfası okunamadıysa (null) mevcut ürün önceki değerini korur; yeni ürün güvenli tarafta kalır:
+                // müşteri ürün sayfasına gider, kişiselleştirme formu atlanmaz (06 Tur 5b, karar 2).
+                if ($data->requiresProductPage !== null) {
+                    $product->requires_product_page = $data->requiresProductPage;
+                } elseif (! $product->exists) {
+                    $product->requires_product_page = true;
+                }
+
+                $product->save();
+
+                $variantCount += $this->importVariants($product, $data->variants);
+            }
+
+            $deactivated = $this->deactivateMissingProducts($store, $snapshot);
+
+            return [
+                'categories' => count($categoryIds),
+                'products' => count($snapshot->products) - count($skipped),
+                'variants' => $variantCount,
+                'skipped' => $skipped,
+                'deactivated' => $deactivated,
+                'deactivated_categories' => $this->deactivateMissingCategories($store, $snapshot),
+                // Özet satırı için: sayı beklenmedik şekilde 0'a düşerse platformun işareti değişmiş olabilir.
+                'requires_product_page' => Product::where('store_id', $store->id)
+                    ->where('is_active', true)
+                    ->where('requires_product_page', true)
+                    ->count(),
+            ];
+        });
+    }
+
+    /**
+     * @param  list<CategoryData>  $categories
+     * @return array<string, int> external_id => bizim id
+     */
+    private function importCategories(Store $store, array $categories): array
+    {
+        $ids = [];
+
+        // İki geçiş: kaynakta çocuk ebeveynden önce gelebiliyor.
+        foreach ($categories as $data) {
+            $ids[$data->externalId] = Category::updateOrCreate(
+                ['store_id' => $store->id, 'external_id' => $data->externalId],
+                ['name' => $data->name, 'slug' => $data->slug, 'is_active' => $data->isActive]
+            )->id;
+        }
+
+        foreach ($categories as $data) {
+            Category::whereKey($ids[$data->externalId])->update([
+                'parent_id' => $data->parentExternalId !== null ? ($ids[$data->parentExternalId] ?? null) : null,
+            ]);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param  list<VariantData>  $variants
+     */
+    private function importVariants(Product $product, array $variants): int
+    {
+        $seen = [];
+
+        foreach ($variants as $data) {
+            $product->variants()->updateOrCreate(
+                ['external_id' => $data->externalId],
+                ['options' => $data->options, 'in_stock' => $data->inStock, 'price' => $data->price]
+            );
+            $seen[] = $data->externalId;
+        }
+
+        $product->variants()->whereNotIn('external_id', $seen)->delete();
+
+        return count($seen);
+    }
+
+    // Kaynakta artık görünmeyen ürünler pasifleşir. Snapshot zaten eksiksiz (CatalogSource sözleşmesi);
+    // 0 ürün gelirse bu bir okuma sorunu olabilir, hiçbir şey pasifleşmez.
+    private function deactivateMissingProducts(Store $store, CatalogSnapshot $snapshot): int
+    {
+        if ($snapshot->products === []) {
+            return 0;
+        }
+
+        $seen = array_map(fn (ProductData $data) => $data->externalId, $snapshot->products);
+
+        return Product::where('store_id', $store->id)
+            ->where('is_active', true)
+            ->whereNotIn('external_id', $seen)
+            ->update(['is_active' => false]);
+    }
+
+    // Kaynakta artık görünmeyen kategoriler de pasifleşir: eşleştirmeden ve modele giden listeden düşer (silinen ya
+    // da id'si değişen kategori aktif kalmasın). Ürünlerle aynı kural: 0 kategori gelirse hiçbir şey pasifleşmez.
+    private function deactivateMissingCategories(Store $store, CatalogSnapshot $snapshot): int
+    {
+        if ($snapshot->categories === []) {
+            return 0;
+        }
+
+        $seen = array_map(fn (CategoryData $data) => $data->externalId, $snapshot->categories);
+
+        return Category::where('store_id', $store->id)
+            ->where('is_active', true)
+            ->whereNotIn('external_id', $seen)
+            ->update(['is_active' => false]);
+    }
+}
