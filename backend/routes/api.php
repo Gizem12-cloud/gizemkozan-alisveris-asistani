@@ -29,10 +29,11 @@ Route::prefix('widget')->group(function () {
 //   karar akışını bu uçtan, giriş yapmış kullanıcıyla ölçüyor; sunucu sepeti (Cart / CartItem) ve Event kaydı da bu yolda.
 // - GET /api/products, GET /api/categories: bekçi testleri (sitenin açık CORS'u, site listesinde mağaza ürünü yok).
 // Testler widget ucuna taşınınca (Gizem kararı) bunlar da çıkar.
-Route::get('/products', [ProductController::class, 'index']);
-Route::get('/categories', [CategoryController::class, 'index']);
+// Mimari revizyon 1: site bağlamı (UseSiteCatalog) — sadece store_id NULL satırlar.
+Route::get('/products', [ProductController::class, 'index'])->middleware('site.catalog');
+Route::get('/categories', [CategoryController::class, 'index'])->middleware('site.catalog');
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'site.catalog'])->group(function () {
     Route::post('/chat', ChatController::class);
     Route::get('/chat/conversations', [ChatController::class, 'conversations']);
     Route::get('/chat/conversations/{id}', [ChatController::class, 'show']);

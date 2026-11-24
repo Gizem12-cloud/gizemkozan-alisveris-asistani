@@ -24,7 +24,10 @@ services:
             - pgsql
             - redis
     pgsql:
-        image: "postgres:18-alpine"
+        # Mimari revizyon 4: postgres:18-alpine (aynı özet) + pgvector — docker/pgsql/Dockerfile. Veri klasörü aynı volume.
+        build:
+            context: ./docker/pgsql
+        image: "tsoftproje/pgsql-pgvector:18"
         ports:
             - "127.0.0.1:${FORWARD_DB_PORT:-5432}:5432"
         environment:

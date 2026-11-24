@@ -39,6 +39,37 @@ return [
           'model' => env('OLLAMA_MODEL','qwen3:1.7b'),
     ],
 
+    // Mimari revizyon 2 (2026-11-24): model katmanı (App\AI\ModelGateway). driver: sağlayıcı (bugün sadece ollama;
+    // OpenAI eklenince "openai" — anahtar sadece ortam değişkeninde). Bütçeler token cinsinden (≈ 3 karakter / token).
+    'ai' => [
+        'driver' => env('AI_DRIVER', 'ollama'),
+        'timeout_seconds' => (int) env('AI_TIMEOUT_SECONDS', 45),
+        'retries' => (int) env('AI_RETRIES', 1),
+        'retry_delay_ms' => (int) env('AI_RETRY_DELAY_MS', 300),
+        // num_ctx 8192'nin cevaba ve tahmin hatasına pay bırakan kısmı.
+        'max_prompt_tokens' => (int) env('AI_MAX_PROMPT_TOKENS', 6000),
+        'max_output_tokens' => (int) env('AI_MAX_OUTPUT_TOKENS', 512),
+        // Mağaza başına günlük (istem + cevap) token sınırı; 0 = sınırsız. Ollama'da yerel, OpenAI'de maliyet sınırı.
+        'daily_token_budget' => (int) env('AI_DAILY_TOKEN_BUDGET', 2000000),
+        // Mimari revizyon 4: anlamsal arama (pgvector + Ollama bge-m3). batch_size küçük: Ollama demo ile paylaşılıyor.
+        // min_similarity: kosinüs benzerliği eşiği — altındaysa anlamsal sonuç gösterilmez (modele düşer). Ölçüm: KARARLAR.
+        'embeddings' => [
+            'enabled' => (bool) env('AI_EMBEDDINGS', true),
+            'model' => env('OLLAMA_EMBEDDING_MODEL', 'bge-m3'),
+            'dimensions' => 1024,
+            'batch_size' => (int) env('AI_EMBEDDING_BATCH_SIZE', 8),
+            'timeout_seconds' => (int) env('AI_EMBEDDING_TIMEOUT_SECONDS', 60),
+            'min_similarity' => (float) env('AI_SEMANTIC_MIN_SIMILARITY', 0.45),
+            // Mesajın bir kelimesi mağazanın ürün adlarında geçiyorsa ("bere") daha düşük eşik yeter.
+            'min_similarity_keyword' => (float) env('AI_SEMANTIC_MIN_SIMILARITY_KEYWORD', 0.38),
+        ],
+        // Mimari revizyon 5: mağaza bilgisi (RAG). En iyi parçanın benzerliği bunun altındaysa "bulamadım" (ölçüm: ilgili
+        // sorular ≥ 0,57, ilgisizler ≤ 0,51 — KARARLAR).
+        'rag' => [
+            'min_similarity' => (float) env('AI_RAG_MIN_SIMILARITY', 0.55),
+        ],
+    ],
+
     // Mağaza widget'ı. public_url: izleme kodundaki adres (APP_URL'e bağlı değil, bkz. STATE.md);
     // script_path: build çıktısı, GET /api/widget/widget.js bu dosyayı sunar.
     'widget' => [
@@ -56,6 +87,14 @@ return [
             'events_days' => (int) env('WIDGET_EVENTS_RETENTION_DAYS', 90),
             'conversations_days' => (int) env('WIDGET_CONVERSATIONS_RETENTION_DAYS', 180),
         ],
+    ],
+
+    // Mimari revizyon 6: yerel MCP sunucusu (routes/ai.php). default_store: araçta "magaza" verilmezse (Claude Desktop
+    // yapılandırmasında MCP_DEFAULT_STORE); min_group: serbest metin (arama sözü) en az bu kadar farklı sohbette / ziyaretçide
+    // geçmeden dönmez.
+    'mcp' => [
+        'default_store' => env('MCP_DEFAULT_STORE'),
+        'min_group' => (int) env('MCP_MIN_GROUP', 2),
     ],
 
     // T-Soft vitrin API'si (katalog senkronu, app/Catalog/Tsoft). Tüm mağazalar için ortak (05 karar 4/6).

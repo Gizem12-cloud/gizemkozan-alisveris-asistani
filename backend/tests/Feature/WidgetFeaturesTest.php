@@ -29,11 +29,38 @@ class WidgetFeaturesTest extends TestCase
         $this->mock(OllamaClient::class, fn (MockInterface $mock) => $mock->shouldNotReceive('chat'));
     }
 
-    public function test_in_chat_order_is_off_by_default_in_chat_and_welcome_responses(): void
+    // Mimari revizyon 0 (2026-11-24): test yerel ortam değişkenine bağlı kalmasın (yerelde WIDGET_IN_CHAT_ORDER=true iken
+    // kırmızı oluyordu). Varsayılan, değişken HİÇ yokken config/services.php'nin verdiği değerdir; cevap testi ise
+    // bayrağı kendisi kapatır.
+    public function test_config_default_is_off_when_the_environment_variable_is_absent(): void
     {
+        $name = 'WIDGET_IN_CHAT_ORDER';
+        $saved = ['getenv' => getenv($name), 'env' => $_ENV[$name] ?? null, 'server' => $_SERVER[$name] ?? null];
+
+        putenv($name);
+        unset($_ENV[$name], $_SERVER[$name]);
+
+        try {
+            $services = require config_path('services.php');
+            $this->assertFalse($services['widget']['in_chat_order']);
+        } finally {
+            if ($saved['getenv'] !== false) {
+                putenv($name.'='.$saved['getenv']);
+            }
+            if ($saved['env'] !== null) {
+                $_ENV[$name] = $saved['env'];
+            }
+            if ($saved['server'] !== null) {
+                $_SERVER[$name] = $saved['server'];
+            }
+        }
+    }
+
+    public function test_in_chat_order_off_reaches_chat_and_welcome_responses(): void
+    {
+        config(['services.widget.in_chat_order' => false]);
         $store = $this->createStore();
 
-        $this->assertFalse(config('services.widget.in_chat_order'));
         $this->chat($store, 'sepetimde ne var')->assertOk()->assertJsonPath('features.in_chat_order', false);
         $this->welcome($store)->assertOk()->assertJsonPath('features.in_chat_order', false);
     }

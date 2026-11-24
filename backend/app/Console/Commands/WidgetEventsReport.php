@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Store;
+use App\Tenancy\StoreContext;
 use App\Models\WidgetEvent;
 use App\Profile\ProfileBuilder;
 use App\Profile\ProfileContextText;
@@ -36,7 +37,10 @@ class WidgetEventsReport extends Command
         $since = Carbon::now()->subDays(max(1, (int) $this->option('gun')));
         $storeId = $this->option('magaza');
 
-        $visitors = WidgetEvent::query()
+        // Mimari revizyon 1: ziyaretçi listesi mağazalar arası (bakım raporu, salt okunur); her ziyaretçinin ayrıntısı kendi
+        // mağazasının bağlamında okunur.
+        $visitors = WidgetEvent::acrossStores()
+            ->whereNotNull('store_id')
             ->where('occurred_at', '>=', $since)
             ->when($storeId !== null, fn ($query) => $query->where('store_id', (int) $storeId))
             ->selectRaw('store_id, visitor_id, MAX(occurred_at) AS last_at')
@@ -55,38 +59,42 @@ class WidgetEventsReport extends Command
 
         foreach ($visitors as $index => $row) {
             $store = Store::find($row->store_id);
-            $events = WidgetEvent::query()
-                ->where('store_id', $row->store_id)
-                ->where('visitor_id', $row->visitor_id)
-                ->where('occurred_at', '>=', $since)
-                ->orderBy('occurred_at')
-                ->get();
 
-            $this->newLine();
-            $this->info(($index + 1).'. ziyaretçi '.substr((string) $row->visitor_id, 0, 8).'… · mağaza '.($store?->name ?? $row->store_id)
-                .' · '.$this->memberLabel($events));
-            $this->line('   Ziyaret (oturum): '.$events->pluck('session_key')->unique()->count()
-                .' · olay: '.$events->count()
-                .' · ilk: '.$events->first()->occurred_at->format('d.m H:i').' · son: '.$events->last()->occurred_at->format('d.m H:i'));
-            $this->line('   Türler: '.$this->typeCounts($events));
-            $this->productMatch($events);
-            $this->categoryMatch($events);
-
-            if ($store === null) {
-                continue;
+            if ($store !== null) {
+                app(StoreContext::class)->run($store, fn () => $this->visitor($index, $row, $store, $since, $builder, $recommendations));
             }
-
-            $summary = $builder->summary($store->id, null, (string) $row->visitor_id);
-            $text = $summary !== null ? ProfileContextText::from($summary) : null;
-            $this->line('   Profil: '.OutputFormatter::escape($text ?? '(özet çıkmadı — ürün / kategori olayı yok)'));
-
-            $picked = $recommendations->forIdentity(new WidgetIdentity($store, (string) $row->visitor_id), 3);
-            $products = array_map(fn (array $card) => $card['name'].' — '.($picked['reasons'][$card['id']] ?? ''), $picked['products']);
-            $this->line('   Öneri ('.($picked['source'] === 'profile' ? 'profilden' : 'popüler / yeni').'): '
-                .OutputFormatter::escape($products === [] ? '(yok)' : implode(' | ', $products)));
         }
 
         return self::SUCCESS;
+    }
+
+    private function visitor(int $index, object $row, Store $store, Carbon $since, ProfileBuilder $builder, Recommendations $recommendations): void
+    {
+        $events = WidgetEvent::query()
+            ->where('store_id', $row->store_id)
+            ->where('visitor_id', $row->visitor_id)
+            ->where('occurred_at', '>=', $since)
+            ->orderBy('occurred_at')
+            ->get();
+
+        $this->newLine();
+        $this->info(($index + 1).'. ziyaretçi '.substr((string) $row->visitor_id, 0, 8).'… · mağaza '.$store->name
+            .' · '.$this->memberLabel($events));
+        $this->line('   Ziyaret (oturum): '.$events->pluck('session_key')->unique()->count()
+            .' · olay: '.$events->count()
+            .' · ilk: '.$events->first()->occurred_at->format('d.m H:i').' · son: '.$events->last()->occurred_at->format('d.m H:i'));
+        $this->line('   Türler: '.$this->typeCounts($events));
+        $this->productMatch($events);
+        $this->categoryMatch($events);
+
+        $summary = $builder->summary($store->id, null, (string) $row->visitor_id);
+        $text = $summary !== null ? ProfileContextText::from($summary) : null;
+        $this->line('   Profil: '.OutputFormatter::escape($text ?? '(özet çıkmadı — ürün / kategori olayı yok)'));
+
+        $picked = $recommendations->forIdentity(new WidgetIdentity($store, (string) $row->visitor_id), 3);
+        $products = array_map(fn (array $card) => $card['name'].' — '.($picked['reasons'][$card['id']] ?? ''), $picked['products']);
+        $this->line('   Öneri ('.($picked['source'] === 'profile' ? 'profilden' : 'popüler / yeni').'): '
+            .OutputFormatter::escape($products === [] ? '(yok)' : implode(' | ', $products)));
     }
 
     // Tarayıcının bildirdiği (doğrulanmamış): olay paketlerinden biri "üye" dediyse üye.

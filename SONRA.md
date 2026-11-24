@@ -19,7 +19,11 @@ Kısa yol haritası STATE.md'de. 06'nın ayrıntısı STATE.md → "Aktif iş"te
 │   │     ChatControllerTest ve ChatHistoryProductsTest'in /api/chat
 │   │     bağımlılığı bu adımda çözülür (test değişikliği, Gizem kararı).
 │   │     Bağımlılık listesi: ŞİMDİLİK KAPSAM DIŞI → Kendi e-ticaret sitesi.
-│   ├─ Typesense geçişi (event toplama sonrası, Gizem 2026-10-20)    ⏳
+│   ├─ Typesense geçişi — ERTELENDİ (mimari revizyon 4, 2026-11-24): anlamsal arama
+│   │     pgvector + bge-m3 ile Postgres'te kuruldu. Typesense ancak yazım hatasına
+│   │     dayanıklı hızlı kelime araması gerekirse değerlendirilir (aşağıdaki eski
+│   │     plan ve "Bilinçli ertelendi" → Typesense). Eski kayıt:
+│   ├─ Typesense geçişi (event toplama sonrası, Gizem 2026-10-20)    ⏸
 │   │     Arama T-Soft'un KENDİ Typesense'ine taşınır; kendi Typesense'imizi
 │   │     kurmuyoruz. Erişim bilgileri hocadan bekleniyor (STATE.md →
 │   │     Mentora sorulacaklar 15). Postgres aramasını iyileştirmek yerine
@@ -307,6 +311,12 @@ Sebep ikisinde de aynı: cevaplar yeni kategori isteği sayılıyor, state sıf�
 - **Sepet/ödeme akışı başlayınca (2026-09-25; sepet kısmı artık Adım 7 → 04/06):** `matchCartIntent`'in yasak kelime listesi yaklaşımı ölçeklenmez ("sepeti onayla" da "sepet" içerir). Her işlem için pozitif niyet kalıpları gerekecek. Sipariş onayı/ödeme gibi geri alınamaz adımlar LLM kararıyla değil, koddan açık kullanıcı onayıyla tetiklenmeli. Kart numarası gibi bilgiler sohbete ve Ollama'ya hiç girmemeli; sadece kayıtlı karttan seçim yapılmalı.
 
 ## Bilinçli ertelendi
+
+- **MCP'yi internete açma + kimlik doğrulama (mimari revizyon 6, 2026-11-24):** bugün yalnız yerel stdio (`mcp:start magaza`). Satıcı asistanının (T-Soft panelindeki Nova AI gibi) bağlanması için: (1) HTTP taşıması — `routes/ai.php`'de `Mcp::web('/mcp/magaza', MagazaServer::class)`; (2) kimlik doğrulama — laravel/mcp'nin OAuth desteği (`Mcp::oauthRoutes()`, Passport) ya da mağaza başına token (Sanctum); **mağaza, araç parametresinden değil kimlikten** gelmeli (bugünkü `magaza` parametresi yerel kullanım için); (3) mağaza başına hız sınırı ve denetim kaydı (hangi araç, hangi mağaza, ne zaman — kişisel veri yok); (4) kalıcı sunucu + HTTPS (ngrok yeterli değil — STATE → Açık riskler h); (5) T-Soft ile entegrasyon biçimi (uygulama mağazası, panel içi asistan) mentorla. Analitikteki k-anonimlik eşiği (`MCP_MIN_GROUP`, 2) üretimde 5+ olmalı.
+
+- **Widget'ta mağaza bilgisi kaynağı (mimari revizyon 5, 2026-11-24):** backend cevabında `sources: [{title, url}]` var; widget bugün sadece metindeki "Kaynak: … — bağlantı" satırını gösteriyor. Kaynağı tıklanabilir ayrı bir bağlantı olarak çizmek widget işi (Vitest'le). `store:docs-sync` zamanlayıcıda değil — sayfalar değişince elle; çok mağazada günlük çalıştırma kalıcı sunucu adımında.
+
+- **Typesense (mimari revizyon 4, 2026-11-24) — ertelendi; yazım hatasına dayanıklı hızlı kelime araması gerekirse değerlendirilir.** Anlamsal arama Postgres'te pgvector + Ollama bge-m3 ile kuruldu (KARARLAR.md → "Mimari revizyon" → 4); ayrı bir arama sunucusu (kendi Typesense'imiz ya da T-Soft'unki) bugün gerekmiyor. Typesense'i yeniden açacak durumlar: yazım hatalarına (ör. "gömlke", "isityorum") dayanıklı kelime araması, çok büyük katalogda hızlı yüzeyli (facet) arama, T-Soft'un kendi Typesense erişiminin gelmesi (indirimli fiyat, satışa kapalı ürün alanları — STATE → Mentora sorulacaklar 15). Bekleyen ve Typesense'e bağlanmış işler (indirimli fiyat, 777/778, yazım hataları) bu kararla açık kaldı.
 
 - `toolReply()`'nin `search_products` dalında `limit(10)` sınırına takılınca toplam sayı bilgisi verilmesi — düşük öncelik, "boşver" denildi.
 - Uzun vadeli yol haritası: davranışsal/proaktif ürün önerisi hâlâ bilinçli ertelendi — açık arama/filtreleme sorunları bitmeden başlanmayacak. Sepete ekleme artık ertelenmiş değil — Adım 7 → 04 + 06 (tarayıcıda, müşterinin oturumuyla). Eski Aşama 4'ün (Adım 10) API'den sipariş/adres/müşteri kaydı kısmı İPTAL (2026-09-28); sipariş/ödeme yeni yol haritasında yok.

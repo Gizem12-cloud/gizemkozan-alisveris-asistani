@@ -1202,3 +1202,54 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 - Gizli bilgi taraması (desenle; `.env*` okunmadan — `.env.example` izin yüzünden taranamadı): izlenen dosyalarda anahtar / token / özel anahtar / APP_KEY / kimlik bilgili adres yok; test verileri sahte (4111… kart, 10000000146 T.C., 0532 123 45 67, ornek.com / example.com). Bütün commit'lerde (env adlı dosyalar ve kilit dosyaları hariç) aynı sonuç; `.env` hiç commit'lenmemiş. Bulunan gerçek değerler: ngrok alan adı (KARARLAR, GUNLUK, STATE geçmişi), demo mağaza alan adı (belgeler, 1 test). `compose.yaml`'daki `DB_PASSWORD:-secret` Sail'in varsayılanı.
 - Zip (sadece `unzip -l`): 921 dosya — proje kopyası (2026-09-18) + 694 dosyalık `.git/` (`.git/config`, `FETCH_HEAD` dahil) + `backend/database/database.sqlite` + `backend/.env.example`; `.env`, `node_modules`, `vendor` yok. Commit: `b3b9c80`. "Claude outputs" hiç commit'lenmemiş. → yeni repo tek ilk commit'le açılmalı (KARARLAR).
 - Kod değişmeden belgelenen: demo kontrolü 24 Kasım açık sorunları (STATE.md → "Açık sorunlar — demo kontrolü 24 Kasım", A1-A9, B1-B6, C1-C3) — mimari işinde IntentRouter / bağlam önceliğiyle.
+
+### Mimari revizyon — 0. hazırlık ve 1. store_id (2026-11-24, dal `mimari`)
+
+- Kaynak: Gizem'in mimari revizyon görevi (bölümler sırayla; her bölüm sonunda testler yeşil, eval düşmemiş; soru sorma). Kararlar: KARARLAR.md → "Mimari revizyon". Akış: docs/MIMARI.md → 13.1.
+- 0: `sail composer install`, `npm install`, `sail artisan migrate` (`2026_11_23_000001` bekliyordu), `catalog:sync 1` (30 / 74 / 483). Başlangıç: PHPUnit 508/508 (6677 assertion), Vitest 427/427 (42 dosya), geliştirme YANLIŞ 2 · 82/88 · 4, sınav --sadece-skor YANLIŞ 1 · 29/34 · 4. `WidgetFeaturesTest`: eski "varsayılan kapalı" testi ikiye bölündü (değişken yokken config varsayılanı + bayrak kapalıyken cevaplar) → 508 → 509; `sail exec -e WIDGET_IN_CHAT_ORDER=true … --filter=WidgetFeaturesTest` 3/3.
+- 1: tablo taraması (DB'deki 26 tablo); eksik `store_id`: `product_variants`, `chat_messages` → migration `2026_11_24_100001_add_store_id_to_variants_and_messages` (FK restrict, indeks, üst kayıttan backfill; yerelde 483 varyant + 32 mesaj, NULL kalan 0). Yeni: `app/Tenancy/{StoreContext, StoreScope, BelongsToStore}.php`, `app/Http/Middleware/UseSiteCatalog.php` (`site.catalog`). Değişen: 7 model (trait; Product / Category / ChatConversation'daki `store()` trait'e taşındı), `ResolveWidgetStore` (`run`), `routes/api.php` (site uçlarına `site.catalog`), `bootstrap/app.php` (takma ad), `AppServiceProvider` (`scoped`), komutlar `catalog:sync`, `tsoft:sync-catalog`, `catalog:sync-all`, `chat:catalog-eval` (`evaluate()`'e ayrıldı), `profiles:refresh`, `widget:prune`, `widget:events-report` (ziyaretçi ayrıntısı `visitor()`'a ayrıldı).
+- Testler (Claude yazdı): `StoreContextIsolationTest` 13 test → PHPUnit 509 → **522/522** (6735 assertion). Eval: geliştirme YANLIŞ 2 · 82/88 · 4, sınav YANLIŞ 1 · 29/34 · 4 (değişmedi). Vitest değişmedi (427/427).
+
+### Mimari revizyon — 2. model katmanı + chat_traces (2026-11-24)
+
+- Yeni: `app/AI/{ChatModel, ModelRequest, ModelReply, ModelUnavailable, ModelBudgetExceeded, TokenEstimator, OllamaChatModel, ModelGateway}.php`, `app/Models/ChatTrace.php`, migration `2026_11_24_100002_create_chat_traces_table` (yerelde `migrate` çalıştırıldı). Değişen: `ChatController` (`ModelGateway`; `ModelUnavailable` → yedek cevap; araç argümanı çözümü modele taşındı), `OllamaClient::chat()` (üçüncü parametre `$options`: timeout, num_predict), `config/services.php` (`ai`), `AppServiceProvider` (`ChatModel` bağlaması), `widget:prune` (eski izler + çıktıda "silinen model izi").
+- Testler (Claude yazdı): `ModelGatewayTest` 17 → PHPUnit 522 → **539/539** (6801 assertion). Mevcut testlerin hiçbiri değişmedi (zaman aşımı / 500 testleri `once()` ile geçiyor: bu hatalarda tekrar yok).
+- Eval: geliştirme YANLIŞ 2 · 82/88 · 4, sınav YANLIŞ 1 · 29/34 · 4 (değişmedi; eval modeli çağırmıyor).
+- Canlı (yerel yığın 8081, gerçek Ollama, tek istek): "annem için doğum günü hediyesi önerir misin" → model araç çağırmadı → genel soru; iz: 3.685 karakter, tahmin 1.229 / gerçek 1.356 token, 61 cevap token'ı, 9.720 ms, `ok`, özet maskeli.
+
+### Mimari revizyon — 3. skill'ler (2026-11-24)
+
+- Yeni: `backend/resources/ai/skills/{temel, urun-arama, sepet, sepet-sunucu}.md`, `app/AI/Skills/{Skill, SkillSelection, SkillRegistry}.php`, migration `2026_11_24_100003_add_skills_to_chat_traces_table` (yerelde çalıştı). Değişen: `ChatController` (`SYSTEM_PROMPT` kalktı; `SkillRegistry::select`, `widgetSystemPrompt($instructions, …)`, araç süzgeci), `ModelRequest` (`skills`), `ModelGateway` / `ChatTrace` (`skills`), `AppServiceProvider` (singleton).
+- Testler (Claude yazdı): `SkillRegistryTest` 13 → PHPUnit 539 → **552/552** (6841 assertion). Eski testler değişmedi.
+- Eval: geliştirme YANLIŞ 2 · 82/88 · 4, sınav YANLIŞ 1 · 29/34 · 4 (değişmedi).
+- Canlı (aynı cümle, "annem için doğum günü hediyesi önerir misin"): skill'ler `temel, urun-arama`; istem 3.685 → 2.680 karakter, 1.356 → 1.105 token; cevap aynı (model araç çağırmadı → genel soru).
+
+### Mimari revizyon — 4. pgvector + anlamsal ürün araması (2026-11-24)
+
+- İmaj: `backend/docker/pgsql/Dockerfile` (postgres:18-alpine `sha256:d3e1620b…` + pgvector 0.8.7; derleme ~6 dk), `compose.yaml` (`pgsql.build`, `image: tsoftproje/pgsql-pgvector:18`). Worktree yığınında: `pg_dump -Fc` yedeği (scratchpad, 90 kB), `sail up -d pgsql` → yeniden oluştu, aynı volume; 74 ürün / 483 varyant yerinde, vector 0.8.7. Ana demo yığını (`backend-pgsql-1`) dokunulmadı — hâlâ postgres:18-alpine.
+- Ollama: bge-m3 yoktu → `POST /api/pull` (ollama.com, ~1,2 GB). Gömme işleri parti 8.
+- Yeni: migration `2026_11_24_100004_create_product_embeddings_table`, `app/AI/Embeddings/{EmbeddingModel, OllamaEmbeddingModel, EmbeddingService}.php`, `app/Models/ProductEmbedding.php`, `app/Search/{Vector, ProductEmbeddingText, ProductEmbeddingIndexer, SemanticProductSearch}.php`, `app/Chat/SemanticSearch.php`, `app/Console/Commands/EmbedCatalog.php` (`catalog:embed`), `tests/Fakes/FakeEmbeddingModel.php`. Değişen: `ChatController` (iki anlamsal dal), `ChatTools` (`filterCardsByStructuredFilters`, `search_products` vektör yedeği), `SyncAllCatalogs` (senkron sonrası gömme), `ChatCatalogEval` (`semantic` karar türü, `semantic` / `semantic_categories`), `config/services.php` (`ai.embeddings`), `AppServiceProvider`, `tests/TestCase.php` (sahte gömme modeli).
+- Kalibrasyon (gerçek bge-m3): düz eşik ve z-puanı ilgisiz sorguları ayırmadı → kod kapısı. İlk kapı sınavı 29 → 28/34 (YANLIŞ 1 → 2) düşürdü → "her kelime bilinen olmalı" kuralı → sınav yine 29/34 · YANLIŞ 1. Cinsiyet + tarif dalı eklendi ("erkek için kışın sıcak tutan" cinsiyet sorusu alıyordu).
+- Eval: geliştirme 88 → **101 cümle** (+8 anlamsal pozitif, +5 negatif) → **YANLIŞ 2 · 96/101 · ertelendi 3** (eski 88'in içinde "bere" ertelendi → doğru: 83/88); sınav --sadece-skor **YANLIŞ 1 · 29/34 · 4** (değişmedi).
+- Testler (Claude yazdı): `SemanticSearchTest` 12 → PHPUnit 552 → **564/564** (6901 assertion).
+- Canlı (8081): "yağmurda ıslanmayan bir şey" → 3 su geçirmez ürün, sohbet modeli çağrılmadı (iz sayısı değişmedi); `catalog:embed 1`: 74 gömüldü, ikinci koşu 0 gömüldü (0,8 sn).
+
+### Mimari revizyon — 5. RAG / mağaza bilgisi (2026-11-24)
+
+- Demo mağaza (sadece GET): ana sayfa bağlantıları → Teslimat Koşulları, Garanti ve İade Koşulları, Gizlilik ve Güvenlik, İletişim (SSS 404). Sayfalar T-Soft şablon metni (yer tutuculu). Demo mağaza bu worktree'nin veritabanına salt okuma deneme kaydı olarak eklendi (`widget:store-add`, id 2, catalog_url mağaza adresi; katalog senkronlanmadı).
+- Yeni: migration `2026_11_24_100005_create_store_documents_table`, `app/Models/StoreDocument.php`, `app/Knowledge/{HtmlText, Chunker, StorePage, StorePageSource, StoreDocumentIndexer, StoreKnowledge}.php`, `app/Chat/StoreInfo.php`, `app/Console/Commands/SyncStoreDocuments.php` (`store:docs-sync`), `resources/ai/skills/magaza-bilgisi.md`, `database/catalogs/demo-giyim-sayfalar.json` (yerel test mağazasının kurmaca bilgi sayfaları). Değişen: `ChatController` (mağaza bilgisi dalı + `sources`), `ChatCatalogEval` (`store_info`, `store_info_page`), `config/services.php` (`ai.rag.min_similarity`).
+- `store:docs-sync 1`: 5 sayfa, 7 parça; `store:docs-sync 2`: 4 sayfa, 13 parça (ilk denemede çerez penceresi içeriğe karışıyordu, İletişim'in başlığı boştu → diyalog atma, `<main>`, bağlantı metni başlık).
+- Canlı ölçümle bulunan ve düzeltilenler: model "[1] …" etiketini cevaba taşıdı ("[iade süresi] 14 gündür.", "[iadeleri 14 gün içinde]") → etiket biçimi, köşeli cevap açma, skill'den köşeli örnekler çıktı; "yurtdışına gönderim var mı" uydurma → kapsama kontrolü; "taksit yapıyor musunuz" kapsamada fiil sayılıyordu → fiil çekimleri hariç.
+- Eval: geliştirme 101 → **112 cümle** (+9 mağaza bilgisi, +2 negatif) → **YANLIŞ 2 · 107/112 · 3**; sınav **YANLIŞ 1 · 29/34 · 4** (değişmedi).
+- Testler (Claude yazdı): `StoreKnowledgeTest` 13 (+ `SkillRegistryTest` 1 yeni, 1 güncellendi) → PHPUnit 564 → **578/578** (6979 assertion).
+
+### Mimari revizyon — 6. MCP (yerel, salt okuma) (2026-11-24)
+
+- `sail composer require laravel/mcp:^1.2` (v1.2.1; resmî paket, Laravel 13 uyumlu). Yeni: `routes/ai.php` (`Mcp::local('magaza')`), `app/Mcp/Servers/MagazaServer.php`, `app/Mcp/StoreAnalytics.php`, `app/Mcp/Tools/{StoreTool, UrunAra, UrunDetay, KategoriAgaci, MagazaBilgisiAra, AnalitikEnCokBakilan, AnalitikSepeteEklenen, AnalitikSonucsuzAramalar, AnalitikSikKonular}.php`; `config/services.php` → `mcp` (`MCP_DEFAULT_STORE`, `MCP_MIN_GROUP`).
+- Uçtan uca (stdio, `docker exec -i -u sail tsoftproje-event-laravel.test-1 php artisan mcp:start magaza`): initialize → sunucu adı / sürüm; tools/list → 8 araç, hepsi readOnlyHint; tools/call → `urun_ara` "keten" 4 ürün, `magaza_bilgisi_ara` "iade süresi kaç gün" → Garanti ve İade parçası, `analitik_sik_konular` 30 gün → 32 mesaj / 20 sohbet, Kargo 6, Fiyat 4, Çanta 4…
+- Testte bulunup düzeltilen: "son N gün"ün bitişi "şimdi" iken aynı saniyede yazılan kayıtlar dışarıda kalıyordu → takvim günü sınırları.
+- Testler (Claude yazdı): `McpServerTest` 9 → PHPUnit 578 → **587/587** (7059 assertion). Vitest 427/427. Eval değişmedi (geliştirme YANLIŞ 2 · 107/112 · 3, sınav YANLIŞ 1 · 29/34 · 4).
+
+### Mimari revizyon — 7. IntentRouter, backend kısmı (2026-11-24, YARIDA)
+
+- Değişen: `app/Chat/ProductTalk.php` (odak sırası, onay, A2/A5/A6), `app/Services/CheckoutIntent.php` (yazım toleransı), `app/Services/TurkishText.php` (`osaDistance`), `app/Http/Controllers/WidgetScriptController.php` (ETag). Testler: `DemoIssuesTest` 6, `WidgetAddToCartIntentTest` +3 ve 1 değişen → PHPUnit 587 → **596/596**. Eval: geliştirme 115 cümle YANLIŞ 2 · 110/115 · 3; sınav YANLIŞ 1 · 29/34 · 4. Kalanlar: STATE.md → Şu an.

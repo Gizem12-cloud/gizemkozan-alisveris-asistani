@@ -3,9 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Chat\ProductTalk;
+use App\Chat\SemanticSearch;
+use App\Chat\StoreInfo;
 use App\Chat\ShownResultsFollowUp;
 use App\Models\Category;
 use App\Models\Store;
+use App\Tenancy\StoreContext;
 use App\Services\ChatTools;
 use Illuminate\Console\Command;
 use JsonException;
@@ -15,14 +18,14 @@ class ChatCatalogEval extends Command
 {
     protected $signature = 'chat:catalog-eval
         {store : Mağazanın ID\'si}
-        {file : Cümle dosyasının yolu (JSON listesi; her kayıtta message, isteğe bağlı before ve expect: category, asks_question, add_to_cart, quantity, max_price, min_price, color, follow_up, variant_question)}
+        {file : Cümle dosyasının yolu (JSON listesi; her kayıtta message, isteğe bağlı before ve expect: category, asks_question, add_to_cart, quantity, max_price, min_price, color, follow_up, variant_question, semantic, semantic_categories, store_info, store_info_page)}
         {--sadece-skor : Cümleleri ve beklentileri yazmaz, sadece sayıları (adı "sinav" ile başlayan dosyada zorunlu)}';
 
-    protected $description = 'Cümle dosyasını mağazanın kataloğunda botun ilk mesaj kararıyla ölçer (kod katmanı, Ollama yok): doğru / YANLIŞ / ertelendi';
+    protected $description = 'Cümle dosyasını mağazanın kataloğunda botun ilk mesaj kararıyla ölçer (kod katmanı; sohbet modeli çağrılmaz — anlamsal aramada sadece sorgu vektörü için gömme modeli): doğru / YANLIŞ / ertelendi';
 
     // Desteklenen expect anahtarları. Yeni anahtar eklenince buraya, invalidExpectation() ve check()'e birer dal
     // eklenir. Bilinmeyen anahtar varsa ölçüm başlamaz (yazım hatası sessizce "geçti" sayılmasın).
-    private const EXPECT_KEYS = ['category', 'asks_question', 'add_to_cart', 'quantity', 'max_price', 'min_price', 'color', 'follow_up', 'variant_question'];
+    private const EXPECT_KEYS = ['category', 'asks_question', 'add_to_cart', 'quantity', 'max_price', 'min_price', 'color', 'follow_up', 'variant_question', 'semantic', 'semantic_categories', 'store_info', 'store_info_page'];
 
     // Sprint Bölüm 1: "before" = aynı sohbette ölçülen cümleden önceki mesajlar (en fazla bu kadar).
     private const MAX_BEFORE = 10;
@@ -60,11 +63,14 @@ class ChatCatalogEval extends Command
 
         $scoreOnly = $this->option('sadece-skor') || $this->isExamFile($file);
 
-        // Widget'la aynı kapsam: sadece bu mağazanın kataloğu.
-        $tools->forStore($store);
+        // Widget'la aynı kapsam: sadece bu mağazanın kataloğu (Mimari revizyon 1: mağaza bağlamı da açık parametreden).
+        return app(StoreContext::class)->run($store, fn () => $this->evaluate($tools->forStore($store), $store, $file, $cases, $scoreOnly));
+    }
 
+    private function evaluate(ChatTools $tools, Store $store, string $file, array $cases, bool $scoreOnly): int
+    {
         $this->line(OutputFormatter::escape("Mağaza: {$store->name} (id {$store->id}) · ".count($cases)." cümle · {$file}"));
-        $this->line('Botun kararı ölçülür (kod katmanı, Ollama çağrılmaz); her cümle yeni bir sohbette — "before" varsa önce o mesajlar.');
+        $this->line('Botun kararı ölçülür (kod katmanı; sohbet modeli çağrılmaz, anlamsal aramada sorgu vektörü gömülür); her cümle yeni bir sohbette — "before" varsa önce o mesajlar.');
 
         if ($scoreOnly) {
             $this->line('Sadece skor: cümleler ve beklentiler yazılmaz.');
@@ -160,6 +166,11 @@ class ChatCatalogEval extends Command
     private function turn(ChatTools $tools, string $message, Store $store, array $state, bool $shown, bool $inConversation): array
     {
         $filters = $tools->extractFilters($message);
+        // Mimari revizyon 5: mağaza bilgisi sorusu mu (controller'da ürün dallarından önce) ve hangi sayfadan cevaplanır
+        // (bulma + kapsama; model çağrılmaz). Sayfa yoksa null = "bulamadım".
+        $storeInfo = app(StoreInfo::class);
+        $info = ['store_info' => $storeInfo->matches($message, $filters)];
+        $info['store_info_page'] = $info['store_info'] ? ($storeInfo->locate($store, $message)[0]['title'] ?? null) : null;
         // 06 Tur 7: sepete ekleme dalı (widget yolu; sayfa bağlamı ve gösterilmiş ürün yok). Hedef ürün ölçülmez.
         $intent = $tools->addToCartIntent($message);
         $cart = ['add_to_cart' => $tools->routesToAddToCart($intent, $filters), 'quantity' => $intent['quantity'] ?? null];
@@ -180,12 +191,36 @@ class ChatCatalogEval extends Command
             ? ['kind' => 'none']
             : $this->decideCategory($tools, $store, $filters, $merged);
 
+        // Mimari revizyon 4 (controller'la aynı): kategori kelimesi yok, cinsiyet + tarif → önce anlamsal arama.
+        if ($filters['category_candidates'] === [] && $filters['gender'] !== null && $filters['brand'] === null && ! $cart['add_to_cart']
+            && $followUp === null && ($semantic = app(SemanticSearch::class)->answer($tools, $store, $message, $filters)) !== null) {
+            $category = $this->semanticDecision($store, $semantic);
+        }
+
+        // Mimari revizyon 4: controller'daki gibi — kod aday bulamadıysa ve önceki dallar (sepete ekleme, takip, seçenek
+        // sorusu) tutmadıysa anlamsal arama; uygun değilse "karar yok" (model).
+        if ($category['kind'] === 'none' && $merged['category_candidates'] === [] && ! $cart['add_to_cart'] && $followUp === null
+            && ! ($shown && $variantQuestion)
+            && ($semantic = app(SemanticSearch::class)->answer($tools, $store, $message, $filters)) !== null) {
+            $category = $this->semanticDecision($store, $semantic);
+        }
+
         if (($category['question_data'] ?? null) !== null) {
             $merged['pending_question'] = $category['question_data'];
         }
         unset($category['question_data']);
 
-        return $cart + $category + ['state' => $merged, 'follow_up' => $followUp, 'variant_question' => $variantQuestion];
+        return $cart + $category + $info + ['state' => $merged, 'follow_up' => $followUp, 'variant_question' => $variantQuestion];
+    }
+
+    private function semanticDecision(Store $store, array $semantic): array
+    {
+        $paths = $this->categoryPaths($store);
+
+        return ['kind' => 'semantic', 'paths' => array_map(
+            fn (array $card) => $this->normalizePath($paths[$card['category_id']] ?? (string) $card['category_id']),
+            array_slice($semantic['products'], 0, 3),
+        ), 'source' => $semantic['path'] === 'a' ? ' (ürün sözlüğü)' : ' (tarif dili)'];
     }
 
     private function decideCategory(ChatTools $tools, Store $store, array $filters, array $state): array
@@ -276,10 +311,51 @@ class ChatCatalogEval extends Command
                 'beklenen takip: '.($expected ?? 'yok').' · bot: '.($botFollowUp ?? 'yok')];
         }
 
+        if ($key === 'store_info') {
+            $botSays = fn (bool $value) => $value ? 'mağaza bilgisi sorusu' : 'mağaza bilgisi sorusu değil';
+
+            return [$decision['store_info'] === $expected ? self::CORRECT : self::WRONG,
+                'beklenen: '.$botSays($expected).' · bot: '.$botSays($decision['store_info'])];
+        }
+
+        // Beklenen sayfa başlığı (parçası) ya da null = "bulamadım".
+        if ($key === 'store_info_page') {
+            $page = $decision['store_info_page'];
+            $same = $expected === null ? $page === null
+                : $page !== null && str_contains(mb_strtolower($page), mb_strtolower($expected));
+
+            return [$same ? self::CORRECT : self::WRONG, 'beklenen sayfa: '.($expected ?? 'bulamadım').' · bot: '.($page ?? 'bulamadım')];
+        }
+
+        if ($key === 'semantic') {
+            $botSays = fn (bool $value) => $value ? 'anlamsal arama' : 'anlamsal arama değil';
+
+            return [($decision['kind'] === 'semantic') === $expected ? self::CORRECT : self::WRONG,
+                'beklenen: '.$botSays($expected).' · bot: '.$bot];
+        }
+
+        // Anlamsal sonuçların ilk 3'ü: ilki kabul edilen dallardan birinde olmalı; 3'ün en az 2'si de öyleyse doğru.
+        if ($key === 'semantic_categories') {
+            if ($decision['kind'] !== 'semantic') {
+                return [self::WRONG, 'beklenen: anlamsal sonuç ('.implode(' | ', $expected).') · bot: '.$bot];
+            }
+
+            $accepted = array_map(fn (string $path) => $this->normalizePath($path), $expected);
+            $inside = fn (string $path) => array_filter($accepted, fn (string $prefix) => $path === $prefix || str_starts_with($path, $prefix.' > ')) !== [];
+            $hits = count(array_filter($decision['paths'], $inside));
+            $outcome = match (true) {
+                ! $inside($decision['paths'][0]) => self::WRONG,
+                $hits >= min(2, count($decision['paths'])) => self::CORRECT,
+                default => self::DEFERRED,
+            };
+
+            return [$outcome, 'beklenen dallar: '.implode(' | ', $expected).' · bot: '.$bot];
+        }
+
         if ($key === 'asks_question') {
             $outcome = match ($decision['kind']) {
                 'question' => self::CORRECT,
-                'products' => self::WRONG, // sormadan karar verdi
+                'products', 'semantic' => self::WRONG, // sormadan karar verdi / ürün gösterdi
                 'none' => self::DEFERRED,
             };
 
@@ -296,6 +372,13 @@ class ChatCatalogEval extends Command
         $wanted = $this->normalizePath($expected);
         $outcome = match ($decision['kind']) {
             'products' => $decision['paths'] === [$wanted] ? self::CORRECT : self::WRONG,
+            // Mimari revizyon 4: anlamsal arama kategoriye karar vermez, en yakın ürünleri gösterir. İlk ürün beklenen
+            // kategorideyse doğru; ilk 3'ten biri beklenen dalda ise ertelendi; hiçbiri değilse YANLIŞ.
+            'semantic' => match (true) {
+                $decision['paths'][0] === $wanted => self::CORRECT,
+                array_filter($decision['paths'], fn (string $path) => $path === $wanted || str_starts_with($path, $wanted.' > ')) !== [] => self::DEFERRED,
+                default => self::WRONG,
+            },
             // Soru beklenen kategorinin dalındaysa (bir adaya eşit ya da altında) bot doğru yolda, karar ertelendi.
             'question' => $this->inBranch($wanted, $decision['paths']) ? self::DEFERRED : self::WRONG,
             'none' => self::DEFERRED,
@@ -308,6 +391,7 @@ class ChatCatalogEval extends Command
     {
         return match ($decision['kind']) {
             'none' => 'karar yok (kategori bulunamadı)',
+            'semantic' => 'anlamsal arama ('.implode(' | ', $decision['paths']).')'.$decision['source'],
             'products' => 'ürün gösterdi ('.implode(' | ', $decision['paths']).')'.$decision['source'],
             'question' => (count($decision['paths']) === 1
                 ? "soru sordu ({$decision['paths'][0]} → ".implode(' / ', $decision['options']).')'
@@ -425,7 +509,11 @@ class ChatCatalogEval extends Command
                 ? null
                 : 'kategori yolu (metin) ya da null olmalı',
             'asks_question' => $value === true ? null : 'sadece true olabilir',
-            'add_to_cart', 'variant_question' => is_bool($value) ? null : 'true ya da false olmalı',
+            'add_to_cart', 'variant_question', 'semantic', 'store_info' => is_bool($value) ? null : 'true ya da false olmalı',
+            'store_info_page' => $value === null || (is_string($value) && trim($value) !== '') ? null : 'sayfa başlığı (metin) ya da null olmalı',
+            'semantic_categories' => is_array($value) && $value !== [] && array_filter($value, fn ($path) => ! is_string($path) || trim($path) === '') === []
+                ? null
+                : 'kategori yolu listesi (boş olmayan metinler) olmalı',
             'quantity' => is_int($value) && $value >= 1 && $value <= 10 ? null : '1 ile 10 arasında bir tam sayı olmalı',
             'max_price', 'min_price' => $value === null || ((is_int($value) || is_float($value)) && $value >= 0)
                 ? null

@@ -295,6 +295,12 @@ class ChatTools
             ->get(self::CARD_COLUMNS)
             ->map(fn (Product $product) => $this->productCard($product));
 
+        // Mimari revizyon 4: modelin serbest metin sorgusu ("query") kelimeyle hiçbir ürüne uymadıysa mağazanın vektörlerinde
+        // hibrit arama; diğer argümanlar (kategori, marka, renk, fiyat) yine süzgeç.
+        if ($products->isEmpty() && ! empty($args['query']) && is_string($args['query']) && $this->storeId !== null) {
+            $products = collect($this->semanticFallback($args));
+        }
+
         if ($user) {
             Event::create([
                 'user_id' => $user->id,
@@ -308,6 +314,30 @@ class ChatTools
         }
 
         return ['products' => $products->all()];
+    }
+
+    private function semanticFallback(array $args): array
+    {
+        $store = Store::find($this->storeId);
+
+        if ($store === null || ! config('services.ai.embeddings.enabled', true)
+            || ! \App\Models\ProductEmbedding::acrossStores()->where('store_id', $store->id)->exists()) {
+            return [];
+        }
+
+        try {
+            $ranked = app(\App\Search\SemanticProductSearch::class)->search($store, $args['query'], 30);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('search_products anlamsal yedeği yapılamadı: '.$e->getMessage());
+
+            return [];
+        }
+
+        $floor = (float) config('services.ai.embeddings.min_similarity_keyword');
+        $ids = array_column(array_filter($ranked, fn (array $row) => $row['similarity'] >= $floor), 'product_id');
+        $allowed = $ids === [] ? [] : $this->buildProductQuery(array_diff_key($args, ['query' => true]))->whereIn('id', $ids)->pluck('id')->all();
+
+        return array_slice($this->productCardsInOrder(array_values(array_intersect($ids, $allowed))), 0, 10);
     }
 
     // Kayıtlı ürün ID'lerinden, search_products ile aynı alanlarda ürün kartları: [id => kart].
@@ -542,6 +572,30 @@ class ChatTools
             }
 
             if ($color !== null && ! $this->cardHasValue($card, $color)) {
+                return false;
+            }
+
+            return true;
+        }));
+    }
+
+    // Mimari revizyon 4: anlamsal arama sonuçlarına mesajın yapılandırılmış süzgeçleri — renk / marka (filterCardsBySignals),
+    // cinsiyet (kategori ağacından: aynı cinsiyet, unisex ya da cinsiyetsiz) ve fiyat aralığı.
+    public function filterCardsByStructuredFilters(array $cards, array $filters): array
+    {
+        $cards = $this->filterCardsBySignals($cards, ['color' => $filters['color'] ?? null, 'brand' => $filters['brand'] ?? null]);
+        $gender = $filters['gender'] ?? null;
+        $index = $this->categoryIndex();
+
+        return array_values(array_filter($cards, function (array $card) use ($filters, $gender, $index) {
+            if ($gender !== null && $index->hasGenderNodes() && $card['category_id'] !== null
+                && $index->has((int) $card['category_id']) && ! $index->fitsGender((int) $card['category_id'], $gender)) {
+                return false;
+            }
+            if (($filters['min_price'] ?? null) !== null && (float) $card['price'] < (float) $filters['min_price']) {
+                return false;
+            }
+            if (($filters['max_price'] ?? null) !== null && (float) $card['price'] > (float) $filters['max_price']) {
                 return false;
             }
 

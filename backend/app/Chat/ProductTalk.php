@@ -20,6 +20,12 @@ use App\Services\WidgetTurn;
 //   - birden çok aday kartta kısa soru ("Hangisini ekleyeyim? 1) … 2) …"); cevap (sıra sözü, ad ya da butondaki ad)
 //     bir sonraki turda bekleyen seçimle (context.pending_choice) tamamlanır.
 // Cevaplar: ['reply' => string, 'products' => [kart], 'question' => ?['type','text','options' => [['label']]]].
+//
+// Mimari revizyon 7 (2026-11-24, demo kontrolü A1-A3, A5, A6): odak sırası değişti — sıra sözü > botun SON ürün gösteren
+// cevabı tek ürünse o > kartta seçilen > ürün sayfası > son liste (A1: "en pahalısı" → Rota Pantolon gösterildikten sonra
+// "siyah medium ekle" sayfadaki ürünü ekliyordu). Odak kesin değilse (ürün sayfası, sohbette başka ürünler gösterilmişken;
+// listeden süzülerek tek kalan) doğrudan eklenmez, kısa onay sorulur ("Rota Klasik, Siyah / M ekleyeyim mi?") — A3. Adda
+// renk / beden geçen ürün yüzünden ad araması tıkanmaz (A2). Başarısız eklemede söylenen seçenek bir sonraki denemeye taşınır (A6).
 final class ProductTalk
 {
     private const MAX_QUANTITY = 10;
@@ -60,6 +66,22 @@ final class ProductTalk
                 : $this->answerAbout($conversation, $card, "{$original} {$message}");
         }
 
+        // Mimari revizyon 7 (A3): "… ekleyeyim mi?" onayı. Evet → ekleme; hayır → vazgeçildi; başka söz → akış sürer.
+        if (($pending['type'] ?? null) === 'confirm') {
+            $card = $this->tools->productCardsByIds([(int) ($pending['product_id'] ?? 0)])[(int) ($pending['product_id'] ?? 0)] ?? null;
+            $answer = self::yesNo($message);
+            if ($card === null || $answer === null) {
+                return null;
+            }
+            if ($answer === false) {
+                return $this->reply('Tamam, eklemiyorum. Hangi ürünü istersin?');
+            }
+            $widget->actions[] = ['type' => 'cart_add', 'product_id' => $card['id'], 'variant_id' => $pending['variant_id'] ?? null,
+                'quantity' => (int) ($pending['quantity'] ?? 1)];
+
+            return $this->reply("{$card['name']}".($pending['label'] !== '' ? " ({$pending['label']})" : '')." ×{$pending['quantity']} sepetine ekleniyor.", [$card]);
+        }
+
         if (($pending['type'] ?? null) === 'option') {
             $card = $this->tools->productCardsByIds([(int) ($pending['product_id'] ?? 0)])[(int) ($pending['product_id'] ?? 0)] ?? null;
             if ($card === null) {
@@ -92,11 +114,23 @@ final class ProductTalk
         $quantity = $intent['quantity'] ?? 1;
         $named = $this->namedCards($conversation, $message, $widget, catalog: true);
 
+        // Mimari revizyon 7 (A6): önceki başarısız denemede söylenen seçenekler ("… medium bedenine ekle" → bulamadım) bu
+        // denemeye eklenir (mesajda söylenen üstüne yazar); bir tur geçerli.
+        $remembered = (string) ($conversation->context['remembered_options'] ?? '');
+        if ($remembered !== '') {
+            $this->setContext($conversation, 'remembered_options', null);
+            $message = trim($remembered.' '.$message);
+        }
+
         // Mesajda katalogdaki bir ürün adı geçiyor: hedef sadece o ada uyan ürün(ler) (Gizem, 2026-10-20).
         if ($named !== null) {
-            return $named === []
-                ? $this->reply('Bu adla bir ürün bulamadım. Hangi ürünü eklemek istersin? Ürünün adını yazarsan bulup gösteririm.')
-                : $this->proposeFromCards($conversation, $named, $quantity, $message, $widget);
+            if ($named === []) {
+                $this->rememberOptions($conversation, $message);
+
+                return $this->reply('Bu adla bir ürün bulamadım. Hangi ürünü eklemek istersin? Ürünün adını yazarsan bulup gösteririm.');
+            }
+
+            return $this->proposeFromCards($conversation, $named, $quantity, $message, $widget);
         }
 
         $focus = $this->focus($conversation, $message, $widget);
@@ -106,12 +140,16 @@ final class ProductTalk
         }
 
         if (count($focus['cards']) === 1) {
-            return $this->propose($conversation, $focus['cards'][0], $quantity, $message, $widget, $focus['options']);
+            return $this->propose($conversation, $focus['cards'][0], $quantity, $message, $widget, $focus['options'], certain: $focus['certain']);
         }
 
-        // Birden çok kart: mesajdaki tür / renk / marka ve seçeneklerle süzülür.
+        // Birden çok kart: mesajdaki tür / renk / marka ve seçeneklerle süzülür (süzülüp tek kalan kesin değil → onay).
         $candidates = $this->tools->filterCardsBySignals($focus['cards'], $filters);
         $candidates = $this->withMentionedOptions($candidates, $message);
+
+        if (count($candidates) === 1) {
+            return $this->propose($conversation, $candidates[0], $quantity, $message, $widget, certain: false);
+        }
 
         if ($candidates !== []) {
             return $this->proposeFromCards($conversation, $candidates, $quantity, $message, $widget);
@@ -121,6 +159,8 @@ final class ProductTalk
         if ($this->tools->hasCatalogSignal($filters)) {
             return null;
         }
+
+        $this->rememberOptions($conversation, $message);
 
         return $this->reply('Hangi ürünü eklemek istersin? Ürünün adını yazarsan bulup gösteririm.');
     }
@@ -150,6 +190,21 @@ final class ProductTalk
 
         if ($cards === [] && $catalog) {
             $cards = $this->tools->productCardsInOrder($search->find($widget->store, $name));
+        }
+
+        // Mimari revizyon 7 (A2): renk / beden sözleri bazı ürünlerin adında da geçiyor ("Örnek Ürün 6 (Siyah)") ve adı
+        // tıkıyordu ("erkek kumaş klasik pantolonun siyah rengini medium bedenine ekle" → bulamadım). Sonuç yoksa seçenek
+        // sözleri atılıp tekrar aranır.
+        if ($cards === []) {
+            $withoutOptions = $name->only(array_values(array_filter($name->tokens(), fn (string $token) => ! isset(ProductOptions::COLOR_WORDS[$token])
+                && ! in_array($token, ProductOptions::SIZE_TOKENS, true) && ! isset(ProductOptions::SIZE_ALIASES[$token]))));
+            if (! $withoutOptions->isEmpty() && $withoutOptions->tokens() !== $name->tokens()) {
+                $name = $withoutOptions;
+                $cards = array_values(array_filter($lastShown, fn (array $card) => $name->matches($card['name'])));
+                if ($cards === [] && $catalog) {
+                    $cards = $this->tools->productCardsInOrder($search->find($widget->store, $name));
+                }
+            }
         }
 
         if (count($cards) > 1) {
@@ -287,7 +342,8 @@ final class ProductTalk
 
     // Hedef ürün belli: doğrudan ekleme, eksik seçenek sorusu ya da dürüst cevap. $preset: kartta seçilmiş ya da önceki
     // turda söylenmiş seçenekler (mesajda söylenen üstüne yazar).
-    private function propose(ChatConversation $conversation, array $card, int $quantity, string $message, WidgetTurn $widget, array $preset = []): array
+    // $certain = false (mimari revizyon 7, A3): odak kesin değil — her şey belli olsa da doğrudan eklenmez, onay sorulur.
+    private function propose(ChatConversation $conversation, array $card, int $quantity, string $message, WidgetTurn $widget, array $preset = [], bool $certain = true): array
     {
         $name = $card['name'];
 
@@ -310,6 +366,9 @@ final class ProductTalk
 
         $variants = $card['variants'] ?? [];
         if ($variants === []) {
+            if (! $certain) {
+                return $this->confirm($conversation, $card, null, '', $quantity, $widget);
+            }
             $widget->actions[] = ['type' => 'cart_add', 'product_id' => $card['id'], 'variant_id' => null, 'quantity' => $quantity];
 
             return $this->reply("{$name}{$quantityText} sepetine ekleniyor.", [$card]);
@@ -363,10 +422,13 @@ final class ProductTalk
         $missing = array_values(array_filter($names, fn (string $option) => ! isset($named[$option])));
 
         if ($missing === [] && count($matching) === 1) {
-            $label = implode(', ', array_map(fn (array $option) => $option['value'], $matching[0]['options'] ?? []));
+            $label = self::variantLabel($name, $matching[0]['options'] ?? []);
+            if (! $certain) {
+                return $this->confirm($conversation, $this->preselected($card, $named), $matching[0]['id'], $label, $quantity, $widget);
+            }
             $widget->actions[] = ['type' => 'cart_add', 'product_id' => $card['id'], 'variant_id' => $matching[0]['id'], 'quantity' => $quantity];
 
-            return $this->reply("{$name} ({$label}){$quantityText} sepetine ekleniyor.", [$card]);
+            return $this->reply($name.($label !== '' ? " ({$label})" : '')."{$quantityText} sepetine ekleniyor.", [$card]);
         }
 
         // Eksik seçenek: bilinenler kartta seçili, ilk eksik olan sorulur ("Hangi beden: M, L, XL?").
@@ -412,8 +474,9 @@ final class ProductTalk
 
     // --- Odak ---
 
-    // ['cards' => [...], 'source' => ..., 'options' => kartta seçilmiş seçenekler]. Sıra: sıra sözü > kartta seçim
-    // yapılan kart > ürün sayfası > son tek ürünlü cevap > son gösterilen kartlar.
+    // ['cards' => [...], 'source' => ..., 'options' => kartta seçilmiş seçenekler, 'certain' => doğrudan eklenebilir mi].
+    // Sıra (mimari revizyon 7, A1): sıra sözü > botun SON ürün gösteren cevabı tek ürünse o > kartta seçim yapılan kart >
+    // ürün sayfası > son gösterilen kartlar. Ürün sayfası, sohbette başka ürünler gösterilmişken kesin değil (onay).
     private function focus(ChatConversation $conversation, string $message, WidgetTurn $widget): array
     {
         $lastShown = $this->tools->productCardsInOrder(self::lastShownProductIds($conversation));
@@ -421,17 +484,24 @@ final class ProductTalk
         $list = $this->tools->productCardsInOrder(self::lastListProductIds($conversation));
 
         if (count($list) > 1 && ($card = self::ordinal($list, $message)) !== null) {
-            return ['cards' => [$card], 'source' => 'ordinal', 'options' => []];
+            return ['cards' => [$card], 'source' => 'ordinal', 'options' => [], 'certain' => true];
         }
 
         $focusId = $widget->context['focus']['product_id'] ?? null;
+        $selected = null;
         if (is_int($focusId) && in_array($focusId, self::shownProductIds($conversation), true)) {
-            $card = $this->tools->productCardsByIds([$focusId])[$focusId] ?? null;
-            if ($card !== null) {
-                $options = array_filter((array) ($widget->context['focus']['options'] ?? []), 'is_string');
+            $selected = $this->tools->productCardsByIds([$focusId])[$focusId] ?? null;
+        }
+        $options = array_filter((array) ($widget->context['focus']['options'] ?? []), 'is_string');
 
-                return ['cards' => [$card], 'source' => 'selected', 'options' => $options];
-            }
+        // Botun az önce gösterdiği tek ürün: müşterinin kartta seçtiği de oysa seçenekleriyle.
+        if (count($lastShown) === 1) {
+            return ['cards' => $lastShown, 'source' => 'single', 'certain' => true,
+                'options' => $selected !== null && $selected['id'] === $lastShown[0]['id'] ? $options : []];
+        }
+
+        if ($selected !== null) {
+            return ['cards' => [$selected], 'source' => 'selected', 'options' => $options, 'certain' => true];
         }
 
         $pageProductId = $widget->context['product']['id'] ?? null;
@@ -440,15 +510,18 @@ final class ProductTalk
             $card = $productId !== null ? ($this->tools->productCardsByIds([$productId])[$productId] ?? null) : null;
 
             if ($card !== null) {
-                return ['cards' => [$card], 'source' => 'page', 'options' => []];
+                // Sohbette başka ürünler gösterildiyse müşteri onlardan birini kastediyor olabilir: onay.
+                $certain = $lastShown === [] || in_array($card['id'], array_column($lastShown, 'id'), true);
+
+                return ['cards' => [$card], 'source' => 'page', 'options' => [], 'certain' => $certain];
             }
             // Sayfadaki ürün katalogda yok: sohbette gösterilen varsa ona bakılır, yoksa dürüst cevap.
             if ($lastShown === []) {
-                return ['cards' => [], 'source' => 'missing_page_product', 'options' => []];
+                return ['cards' => [], 'source' => 'missing_page_product', 'options' => [], 'certain' => false];
             }
         }
 
-        return ['cards' => $lastShown, 'source' => count($lastShown) === 1 ? 'single' : 'shown', 'options' => []];
+        return ['cards' => $lastShown, 'source' => 'shown', 'options' => [], 'certain' => false];
     }
 
     // Bekleyen ürün seçiminin cevabı: butondaki ad (tam), sıra sözü ya da tek başına sayı ("1", "2"), ürün adı.
@@ -508,6 +581,76 @@ final class ProductTalk
     }
 
     // --- Yardımcılar ---
+
+    // Mimari revizyon 7 (A3): kesin olmayan odakta kısa onay — kart seçenekleri seçili, Evet / Hayır butonları; cevap bekleyen
+    // seçim olarak (pending_choice: confirm) bir sonraki turda.
+    private function confirm(ChatConversation $conversation, array $card, ?string $variantId, string $label, int $quantity, WidgetTurn $widget): array
+    {
+        $widget->actions[] = ['type' => 'add_to_cart', 'product_id' => $card['id'], 'variant_id' => $variantId, 'quantity' => $quantity];
+        $this->setPending($conversation, ['type' => 'confirm', 'product_id' => $card['id'], 'variant_id' => $variantId, 'label' => $label,
+            'quantity' => $quantity]);
+        $text = $card['name'].($label !== '' ? ", {$label}" : '').($quantity > 1 ? " ×{$quantity}" : '').' ekleyeyim mi?';
+
+        return $this->reply($text, [$card], $this->question('confirm', $text, ['Evet, ekle', 'Hayır']));
+    }
+
+    // Evet / hayır cevabı (normalize; 1 harflik yazım hatası tolere: "evt", "hayir"). null = ikisi de değil.
+    public static function yesNo(string $message): ?bool
+    {
+        $words = TurkishText::words($message);
+        if ($words === [] || count($words) > 4) {
+            return null;
+        }
+        // Yazım hatası: 1 harf fark, ilk ve son harf aynı ("evt" → evet; "eve" değil).
+        $close = fn (string $word, string $target) => $word === $target || (mb_strlen($word) >= 3 && levenshtein($word, $target) <= 1
+            && $word[0] === $target[0] && mb_substr($word, -1) === mb_substr($target, -1));
+        foreach ($words as $word) {
+            foreach (['evet', 'ekle', 'olur', 'tamam', 'ekleyebilirsin', 'onayla'] as $yes) {
+                if ($close($word, $yes)) {
+                    return true;
+                }
+            }
+            foreach (['hayir', 'istemiyorum', 'vazgec', 'vazgectim', 'iptal', 'yok'] as $no) {
+                if ($close($word, $no)) {
+                    return false;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // Mimari revizyon 7 (A5): ürün adında zaten geçen seçenek değeri tekrar yazılmaz
+    // ("Örnek Ürün 6 – İlişkili Ürün (Siyah)" + Siyah, M → "M").
+    public static function variantLabel(string $name, array $options): string
+    {
+        $normalizedName = ' '.implode(' ', TurkishText::words($name)).' ';
+        $values = array_filter(array_map(fn (array $option) => (string) ($option['value'] ?? ''), $options),
+            fn (string $value) => $value !== '' && ! str_contains($normalizedName, ' '.implode(' ', TurkishText::words($value)).' '));
+
+        return implode(', ', $values);
+    }
+
+    // Mimari revizyon 7 (A6): bulunamayan addaki seçenek sözleri (renk / beden) bir sonraki ekleme denemesine taşınır.
+    private function rememberOptions(ChatConversation $conversation, string $message): void
+    {
+        $words = TurkishText::words($message);
+        $kept = array_values(array_filter($words, fn (string $word) => isset(ProductOptions::COLOR_WORDS[$word])
+            || in_array($word, ProductOptions::SIZE_TOKENS, true) || isset(ProductOptions::SIZE_ALIASES[$word])));
+
+        $this->setContext($conversation, 'remembered_options', $kept === [] ? null : implode(' ', array_unique($kept)));
+    }
+
+    private function setContext(ChatConversation $conversation, string $key, mixed $value): void
+    {
+        $context = $conversation->context ?? [];
+        if ($value === null) {
+            unset($context[$key]);
+        } else {
+            $context[$key] = $value;
+        }
+        $conversation->update(['context' => $context]);
+    }
 
     private function withMentionedOptions(array $cards, string $message): array
     {

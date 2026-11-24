@@ -26,6 +26,24 @@ class AppServiceProvider extends ServiceProvider
 
         // Ada göre ürün arama (06 Tur 7); Typesense geçişinde bu bağlama değişir.
         $this->app->bind(ProductNameSearch::class, PostgresProductNameSearch::class);
+
+        // Mimari revizyon 1: isteğin / komutun mağaza bağlamı (BelongsToStore modellerinin otomatik filtresi).
+        // scoped: kuyruk işçisi ve uzun süreli süreçte her iş / istek temiz başlar.
+        $this->app->scoped(\App\Tenancy\StoreContext::class);
+
+        // Mimari revizyon 4: gömme modeli (anlamsal arama). Testler sahte bir uygulama bağlar.
+        $this->app->bind(\App\AI\Embeddings\EmbeddingModel::class, \App\AI\Embeddings\OllamaEmbeddingModel::class);
+
+        // Mimari revizyon 3: skill dosyaları süreç başına bir kez okunur.
+        $this->app->singleton(\App\AI\Skills\SkillRegistry::class);
+
+        // Mimari revizyon 2: model sağlayıcısı (services.ai.driver). OpenAI eklenince buraya bir dal (KARARLAR.md).
+        $this->app->bind(\App\AI\ChatModel::class, function ($app) {
+            return match (config('services.ai.driver')) {
+                'ollama' => $app->make(\App\AI\OllamaChatModel::class),
+                default => throw new \InvalidArgumentException('Desteklenmeyen model sağlayıcısı: '.config('services.ai.driver')),
+            };
+        });
     }
 
     /**

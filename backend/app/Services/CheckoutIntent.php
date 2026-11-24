@@ -42,9 +42,15 @@ final class CheckoutIntent
     {
     }
 
+    // Mimari revizyon 7 (demo kontrolü A7: "siparişi tmamala" anlaşılmadı): komut sözcüklerinde 1-2 harflik yazım hatası
+    // düzeltilir. Uzunluk koşullu — "tamam" (5) "tamamla"ya (7) dönmesin: aynı uzunlukta ve kök ≥ 7 harfse uzaklık ≤ 2
+    // (çift yer değiştirme), değilse uzunluk farkı ≤ 1 ve uzaklık ≤ 1.
+    private const TYPO_STEMS = ['tamamla', 'onayla', 'siparis', 'siparisi', 'alisveris', 'alisverisi', 'odeme', 'odemeye', 'sepeti'];
+
     public function matches(string $message, array $filters, WidgetTurn $widget, ChatTools $tools): bool
     {
-        $words = preg_split('/[^\p{L}\p{N}]+/u', TurkishText::normalize($message), -1, PREG_SPLIT_NO_EMPTY);
+        $words = array_map(fn (string $word) => self::corrected($word),
+            preg_split('/[^\p{L}\p{N}]+/u', TurkishText::normalize($message), -1, PREG_SPLIT_NO_EMPTY));
 
         if ($words === [] || array_intersect($words, AddToCartWords::NEGATIONS) !== [] || $tools->isAdviceQuestion($message)) {
             return false;
@@ -59,6 +65,30 @@ final class CheckoutIntent
         }
 
         return $this->buysWithoutTarget($words, $message, $filters, $widget, $tools);
+    }
+
+    public static function corrected(string $word): string
+    {
+        if (mb_strlen($word) < 5 || ctype_digit($word)) {
+            return $word;
+        }
+
+        foreach (self::TYPO_STEMS as $stem) {
+            if (str_starts_with($word, $stem)) {
+                return $word;
+            }
+        }
+
+        foreach (self::TYPO_STEMS as $stem) {
+            $length = mb_strlen($stem);
+            $distance = TurkishText::osaDistance($word, $stem);
+            if (($length >= 7 && mb_strlen($word) === $length && $distance <= 2)
+                || (abs(mb_strlen($word) - $length) <= 1 && $distance <= 1)) {
+                return $stem;
+            }
+        }
+
+        return $word;
     }
 
     // Güçlü ifadeler: kelimeler herhangi bir sırada, ekli biçimler dahil (kelime başı). Edilgen biçimler durum

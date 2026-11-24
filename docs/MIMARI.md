@@ -17,7 +17,9 @@ merak edersen kodda aratabilirsin. Kararların gerekçeleri `KARARLAR.md`'de, g�
 8. MCP, RAG, vektör, tool calling: hangisi var?
 9. Ollama + OpenAI: model nereden seçiliyor, OpenAI nasıl takılır (öneri)
 10. Katalog senkronu, sepet ve güvenlik
-11. Sohbet geçmişi, olay toplama, profil ve zamanlayıcı (sprint 2026-11-22)
+11. Sohbetten sipariş akışı
+12. Sohbet geçmişi, olay toplama, profil ve zamanlayıcı (sprint 2026-11-22)
+13. Mimari revizyon (2026-11-24): mağaza bağlamı, model katmanı, skill'ler, vektör arama, RAG, MCP
 
 ---
 
@@ -100,7 +102,7 @@ POST /api/widget/chat
 Rota: `routes/api.php` → `Route::post('/chat', [ChatController::class, 'widget'])` (`widget` grubunda). Sırayla:
 1. **`WidgetCors`** (global ara katman — her isteğe uygulanan kontrol): istek bir mağazanın kayıtlı adresinden geliyorsa tarayıcıya "bu adres bana istek atabilir" der (CORS başlıkları).
 2. **`throttle:widget-chat`** (hız sınırı, `AppServiceProvider`): ziyaretçi başına dakikada 20, IP başına dakikada 60 istek.
-3. **`ResolveWidgetStore`** (`widget.store`): `store_key` aktif bir mağazanın mı, isteğin `Origin` başlığı o mağazanın kayıtlı adreslerinden biri mi? Değilse 403 "Mağaza doğrulanamadı."
+3. **`ResolveWidgetStore`** (`widget.store`): `store_key` aktif bir mağazanın mı, isteğin `Origin` başlığı o mağazanın kayıtlı adreslerinden biri mi? Değilse 403 "Mağaza doğrulanamadı." Doğrulanınca isteğin geri kalanı **o mağazanın bağlamında** çalışır (`StoreContext::run`, 13.1): mağazaya ait bütün modellerin sorguları otomatik `store_id = X` ile süzülür.
 4. **`WidgetChatRequest`**: alanların biçimi (uuid, en çok 2000 karakter, `context`'te beklenmeyen alan → 422).
 5. **`ChatController::widget()`**: sohbeti bulur (mağaza + ziyaretçi eşleşmeli, yoksa 404) ya da yenisini açar; `WidgetTurn` nesnesini (mağaza + bağlam + bu turun aksiyonları) kurar; `ChatTools`'u bu mağazanın kataloğuna kapatır (`forStore($store)`), sonra ortak akışa girer: `handleMessage()`.
 
@@ -301,15 +303,15 @@ Türkçede kabaca 1 token ≈ 3 karakter. Cevap kısa (araç çağrısı ≈ 30-
 | Kavram | Kısaca | Bizde |
 |---|---|---|
 | **Tool calling** (araç çağırma) | Model, verilen fonksiyon tariflerinden birini parametreleriyle seçer; programımız çalıştırır. | **Var.** `ChatTools::definitions()` + `execute()` / `browserAction()`. |
-| **MCP** (Model Context Protocol) | Araçların ayrı bir sunucuda durduğu, modele standart bir protokolle açıldığı yapı. | **Yok.** Araçlar Laravel'in içinde, düz PHP fonksiyonları. |
-| **Vektör / embeddings** | Metni anlamını temsil eden sayı dizisine çevirip "anlamca yakın" olanı bulma. | **Yok.** Arama kelime eşleşmesi ve SQL `ILIKE`. (`pg_trgm` de yok.) |
-| **RAG** (Retrieval-Augmented Generation) | 1) **Bul:** soruyla ilgili veriyi kaynaktan getir. 2) **Ekle:** bunu modelin istemine koy. 3) **Üret:** model bu veriye dayanarak cevap yazsın. | **Kısmen.** 1) Bul: kod (`extractFilters` + `search_products`) ya da modelin seçtiği araç veritabanında arar. 2) Ekle: gösterilen ürünler ve kategori listesi isteme konur (`widgetSystemPrompt`, `definitions`). 3) Üret: **yapılmıyor** — araç sonucu modele geri gitmiyor, cevabı kod yazıyor. Yani klasik RAG değil; "kod önce, model araç seçici" düzeni. |
+| **MCP** (Model Context Protocol) | Araçların ayrı bir sunucuda durduğu, modele standart bir protokolle açıldığı yapı. | **Satıcı tarafında VAR (mimari revizyon 6 — 13.6):** yerel, salt okuma `magaza` sunucusu (laravel/mcp). Widget'ın kendi modeli araçları hâlâ Laravel içinden çağırıyor. |
+| **Vektör / embeddings** | Metni anlamını temsil eden sayı dizisine çevirip "anlamca yakın" olanı bulma. | **Var (mimari revizyon 4, 2026-11-24):** pgvector + Ollama bge-m3, ürün vektörleri ve hibrit anlamsal arama — 13.4. (`pg_trgm` yok.) |
+| **RAG** (Retrieval-Augmented Generation) | 1) **Bul:** soruyla ilgili veriyi kaynaktan getir. 2) **Ekle:** bunu modelin istemine koy. 3) **Üret:** model bu veriye dayanarak cevap yazsın. | **Mağaza bilgisinde VAR (mimari revizyon 5, 2026-11-24 — 13.5):** sayfa parçaları bulunur, modele verilir, model cevaplar, kod doğrular ve kaynağı ekler. Ürün tarafında eskisi gibi: **Kısmen.** 1) Bul: kod (`extractFilters` + `search_products`) ya da modelin seçtiği araç veritabanında arar. 2) Ekle: gösterilen ürünler ve kategori listesi isteme konur (`widgetSystemPrompt`, `definitions`). 3) Üret: **yapılmıyor** — araç sonucu modele geri gitmiyor, cevabı kod yazıyor. Yani klasik RAG değil; "kod önce, model araç seçici" düzeni. |
 
 ---
 
 ## 9. Ollama + OpenAI: model nereden seçiliyor, OpenAI nasıl takılır (öneri — uygulanmadı)
 
-**Bugün:** model `config/services.php → ollama.model` (`.env`'de `OLLAMA_MODEL`, yoksa `qwen3:1.7b`), adres `ollama.url`. `ChatController` doğrudan `OllamaClient` sınıfını ister; başka sağlayıcı için bir ara yüz yok. Testler `OllamaClient`'ı mock'lar (gerçek modele gitmez, CLAUDE.md).
+**Güncelleme (mimari revizyon 2, 2026-11-24):** arayüz ve sürücü ayarı uygulandı — 13.2. **Eskiden:** model `config/services.php → ollama.model` (`.env`'de `OLLAMA_MODEL`, yoksa `qwen3:1.7b`), adres `ollama.url`. `ChatController` doğrudan `OllamaClient` sınıfını ister; başka sağlayıcı için bir ara yüz yok. Testler `OllamaClient`'ı mock'lar (gerçek modele gitmez, CLAUDE.md).
 
 Hoca: hem Ollama hem OpenAI kullanılacak, ikisi de kalacak; OpenAI token'ı çok dikkatli kullanılmalı.
 
@@ -438,3 +440,162 @@ Toplanmayanlar: fare hareketi, her tıklama, tuş vuruşu, sayfa adresi, ad/e-po
 `routes/console.php`: `catalog:sync-all` her saat başı, `profiles:refresh` her saat :30, `widget:prune` her gece 03:30 (olay 90 gün, widget sohbeti 180 gün — `services.widget.retention`). Laravel zamanlayıcısı kendi başına çalışmaz; her dakika "zamanı gelen iş var mı?" diye soran bir süreç ister:
 - **Sail (geliştirme/demo):** `./vendor/bin/sail artisan schedule:work` — terminal açık kaldıkça her dakika bakar.
 - **Gerçek sunucu:** crontab'a tek satır: `* * * * * cd /proje/yolu && php artisan schedule:run >> /dev/null 2>&1`.
+
+---
+
+## 13. Mimari revizyon (2026-11-24, dal `mimari`)
+
+Kararların gerekçeleri: `KARARLAR.md` → "Mimari revizyon". Bölümler sırayla uygulanıyor; her bölüm burada bir alt başlık.
+
+### 13.1 Mağaza bağlamı (`store_id`) — tek merkezde süzgeç
+
+```
+ widget isteği ──► ResolveWidgetStore ──► StoreContext::run(mağaza X) ──► controller ──► Eloquent sorguları
+                     (anahtar + Origin)        │                                     (StoreScope: store_id = X)
+                                               └─ istek bitince bağlam geri alınır
+ /api/chat, /api/products, /api/categories ──► UseSiteCatalog ──► runAsSite() ──► sorgular: store_id IS NULL
+ artisan catalog:sync {store} / chat:catalog-eval {store} ──► run(mağaza) ──► aynı süzgeç
+ bakım komutları (widget:prune, profiles:refresh, events-report) ──► acrossStores() + whereNotNull(store_id);
+                                                                    mağaza başına iş yine run(mağaza) içinde
+```
+
+- **Kim:** `app/Tenancy/StoreContext.php` (bağlam: mağaza / site / yok), `StoreScope.php` (global scope), `BelongsToStore.php` (trait: scope + yazımda `store_id` doldurma + başka mağazaya yazma engeli). Modeller: Category, Product, ProductVariant, ChatConversation, ChatMessage, WidgetEvent, VisitorProfile.
+- **Veri:** `product_variants.store_id` ve `chat_messages.store_id` eklendi (migration `2026_11_24_100001`, üst kayıttan backfill). `store_id` NULL = sitenin satırı; mağaza bağlamında hiçbir zaman görünmez.
+- **Yazım:** yeni varyant / mesaj `store_id`'yi üst kaydından alır; mağaza bağlamında başka mağazaya yazmak `LogicException`.
+- **Sınır:** ham SQL (`DB::table`, `DB::select`) scope'tan geçmez → bu tür sorgular `store_id`'yi açık parametre olarak alır (13.4 vektör benzerliği, 13.6 MCP analitikleri).
+- **Testler:** `tests/Feature/StoreContextIsolationTest.php` (her model için mağaza / site / bağlamsız görünürlük, yazım kuralları, widget isteğinin bağlamı, geçmişte başka mağazanın sohbeti, site uçları, `catalog:sync`).
+
+### 13.2 Model katmanı (`App\AI`) ve `chat_traces`
+
+```
+ ChatController (kodun karar veremediği tur)
+   └─► ModelGateway::chat(ModelRequest: mesajlar, araçlar, sohbet id, amaç)
+         1. günlük bütçe: bugün bu mağazanın chat_traces toplamı ≥ daily_token_budget → ModelBudgetExceeded
+         2. istem bütçesi: tahmin > max_prompt_tokens → en eski geçmiş mesajları at
+         3. zaman aşımı + num_predict
+         4. ChatModel::chat()  ── OllamaChatModel ──► OllamaClient ──► POST {ollama}/api/chat
+              hızlı geçici hata (bağlantı reddi, 429/502/503/504) → 1 kez daha; zaman aşımı / 500 → hayır
+         5. chat_traces'e iz (maskeli özet, karakter, tahmini + gerçek token, süre, deneme, sonuç, araç adları)
+   ◄── ModelReply (content, toolCalls[{name, arguments}], token)  |  ModelUnavailable → "Şu an cevap veremiyorum…"
+```
+
+- Ayarlar: `config/services.php` → `ai` (`AI_DRIVER`, `AI_TIMEOUT_SECONDS`, `AI_RETRIES`, `AI_RETRY_DELAY_MS`, `AI_MAX_PROMPT_TOKENS`, `AI_MAX_OUTPUT_TOKENS`, `AI_DAILY_TOKEN_BUDGET`).
+- İz örneği (canlı, mağaza 1, "annem için doğum günü hediyesi önerir misin"): `ollama:qwen3:1.7b`, 3.685 karakter, tahmin 1.229 / gerçek 1.356 istem token'ı, 61 cevap token'ı, 9,7 sn, 1 deneme, `ok`.
+- Saklama: `widget:prune` (gece) — `conversations_days`'ten eski izler; sohbet silinince izi cascade ile.
+- OpenAI: eklenmedi; nasıl ekleneceği `KARARLAR.md` → "Mimari revizyon" → 2. Bu belgenin 9. bölümündeki öneri böylece 1. ve 2. maddesiyle uygulanmış oldu (arayüz + sürücü ayarı); token kaydı ve günlük sınır da (madde 4'ün "ölçüm ve sınır"ı).
+- Testler: `tests/Feature/ModelGatewayTest.php`.
+
+### 13.3 Skill'ler — sistem metninin talimat kısmı dosyalarda
+
+```
+ kullanıcı mesajı (maskeli) + kanal (widget | site) + sinyaller (gosterilen_urunler)
+   └─► SkillRegistry::select()
+         her_zaman (temel) + tetiklenen / koşulu tutan (sepet …) + gerektirdikleri (urun-arama)
+         hiçbiri tetiklenmediyse → varsayilan (urun-arama)
+   ◄── SkillSelection: instructions() → sistem metninin başı; filterTools(ChatTools::definitions()) → modele açılan araçlar
+ sistem metni = talimatlar + [sayfa bağlamı JSON] + [gösterilen ürünler JSON] + [profil / geçmiş özeti]   (veri: kodla)
+```
+
+| Dosya | Ne zaman | Araçlar |
+|---|---|---|
+| `temel.md` | her çağrı (widget + site) | — |
+| `urun-arama.md` | ürün / öneri / fiyat / renk / beden / stok sözü; hiçbir skill tetiklenmezse varsayılan | search_products, get_product, list_categories, check_stock |
+| `sepet.md` (widget) | sepet sözü ya da sohbette ürün gösterilmiş | add_to_cart, remove_from_cart, get_cart |
+| `sepet-sunucu.md` (site) | her zaman (`/api/chat`) | aynı üç araç |
+
+- Kod: `app/AI/Skills/{Skill, SkillSelection, SkillRegistry}.php`; `ChatController` (model turunda `select` → talimat + araç süzgeci; `ModelRequest::skills` → `chat_traces.skills`).
+- Testler: `tests/Feature/SkillRegistryTest.php`.
+
+### 13.4 Vektör veritabanı (pgvector) ve anlamsal ürün araması
+
+```
+ YAZIM (catalog:embed {store}, catalog:sync-all sonrası)
+   aktif ürünler ──► ProductEmbeddingText (ad + kategori yolu [+ özellik, açıklama])
+                 ──► hash = sha256(model + metin); değişmeyen atlanır
+                 ──► EmbeddingService (parti 8) ──► OllamaEmbeddingModel ──► POST {ollama}/api/embed  (bge-m3, 1024)
+                 ──► product_embeddings (store_id, product_id, text, hash, embedding vector(1024), model)
+
+ OKUMA (widget mesajı, kod aday kategori bulamadı)
+   SemanticSearch::gate()  — kod: her kelime bilinen mi? (ürün sözlüğü | tarif dili | renk / cinsiyet)
+        │ hayır → model (eski akış)
+        ▼ evet
+   EmbeddingService::embedQuery (önbellek) ──► SemanticProductSearch (ham SQL, store_id açık):
+        ORDER BY embedding <=> sorgu  (30 aday; aktif + stoklu)
+        skor = 0,8 · benzerlik + 0,2 · kelime oranı
+   ──► süzgeç (cinsiyet, renk, marka, fiyat) ──► eşik (0,38 / 0,45) ──► kuyruk (skor farkı ≤ 0,035, en çok 6)
+   ──► "Anlattığına en yakın bulduğum ürünler bunlar." + kartlar   (sohbet modeli çağrılmaz)
+```
+
+- Postgres: `backend/docker/pgsql/Dockerfile` (postgres:18-alpine aynı özet + pgvector 0.8.7); `compose.yaml` → `pgsql.build`. Ana demo yığınının geçişi: `KARARLAR.md` → "Mimari revizyon" → 4.
+- Ayrıca: cinsiyet + tarif ("erkek için kışın sıcak tutan") cinsiyet sorusundan önce; modelin `search_products(query)`'si kelimeyle boş dönerse vektör yedeği.
+- Örnek (canlı, mağaza 1): "yağmurda ıslanmayan bir şey" → Su Geçirmez Trekking Botu, Su Geçirmez Kapüşonlu Mont (K/E); "bere" → Örgü Bere; "laptop", "çocuğum için oyuncak" → model.
+- Testler: `tests/Feature/SemanticSearchTest.php`; sahte gömme modeli `tests/Fakes/FakeEmbeddingModel.php` (`tests/TestCase.php` her testte bağlar).
+
+### 13.5 RAG — mağaza bilgisi
+
+```
+ YAZIM (elle: artisan store:docs-sync {store} [--url=…])
+   tsoft: GET ana sayfa → konu bağlantıları (teslimat, iade, gizlilik, SSS, iletişim…; sözleşme / başka site yok)
+          → GET her sayfa → HtmlText (ana içerik; menü / alt bilgi / çerez penceresi atılır) → Chunker (≤ 700)
+   json:  <katalog>-sayfalar.json (yerel test mağazası fikstürü)
+   → page_hash değişmediyse atla → EmbeddingService (bge-m3, parti 8) → store_documents (url, title, parça, vektör)
+
+ OKUMA (widget: "iade süresi kaç gün")
+   StoreInfo::matches  (kod: konu kökü var, kategori / marka yok)
+   → StoreKnowledge::search (hibrit, store_id açık) → eşik 0,55 → kapsama (soru kelimelerinin ≥ %60'ı parçalarda)
+        │ yok → "Bu bilgiyi bulamadım; {sayfa} sayfasına bakabilirsin: {bağlantı}"   (model çağrılmaz)
+        ▼
+   ModelGateway (amaç store_info, araç yok): temel + magaza-bilgisi skill'i + "Parça n — Başlık: …"
+   → doğrulama: BULAMADIM / yer tutucu → bulunamadı; parçada olmayan sayı → parçadan alıntı; model yok → alıntı
+   → cevap + "Kaynak: {sayfa adı} — {bağlantı}" (kodla)  ·  JSON: sources [{title, url}]
+```
+
+- Kod: `app/Knowledge/{HtmlText, Chunker, StorePage, StorePageSource, StoreDocumentIndexer, StoreKnowledge}.php`, `app/Chat/StoreInfo.php`, `app/Console/Commands/SyncStoreDocuments.php`, `resources/ai/skills/magaza-bilgisi.md`, `app/Models/StoreDocument.php`.
+- Testler: `tests/Feature/StoreKnowledgeTest.php`.
+
+### 13.6 MCP — yerel (stdio), salt okuma
+
+```
+ Claude Desktop (Mac) ──stdio (JSON-RPC, satır satır)──► docker exec -i -u sail <laravel konteyneri> php artisan mcp:start magaza
+                                                          └─ laravel/mcp → MagazaServer → araç (StoreTool)
+                                                               ├─ magaza parametresi → Store (aktif) → StoreContext::run
+                                                               ├─ urun_ara / urun_detay / kategori_agaci → Eloquent (scope'lu)
+                                                               ├─ magaza_bilgisi_ara → StoreInfo::locate (bulma; model yok)
+                                                               └─ analitik_* → StoreAnalytics (ham SQL, store_id açık, TOPLU)
+```
+
+| Araç | Parametreler | Döndürdüğü |
+|---|---|---|
+| `urun_ara` | magaza, sorgu, kategori_id, marka, renk, min_fiyat, max_fiyat | en çok 10 ürün: id, ad, marka, kategori, fiyat, renk, sayfa |
+| `urun_detay` | magaza, urun_id | kategori yolu, fiyat, stok, varyantlar (seçenekler, stok, fiyat) |
+| `kategori_agaci` | magaza | ağaç + aktif / stoklu ürün sayısı |
+| `magaza_bilgisi_ara` | magaza, soru | parçalar (sayfa, bağlantı, metin, benzerlik) ya da bulunamadı + önerilen sayfa |
+| `analitik_en_cok_bakilan` | magaza, gun / baslangic–bitis, limit | ürün, görüntülenme, farklı ziyaretçi |
+| `analitik_sepete_eklenen` | aynı | ürün, ekleme, adet, farklı ziyaretçi |
+| `analitik_sonucsuz_aramalar` | aynı | sohbet ve mağaza aramasında sonuçsuz sözler (≥ 2 farklı sohbet / ziyaretçi) |
+| `analitik_sik_konular` | aynı | konu / kategori başına mesaj ve sohbet sayısı + toplamlar |
+
+**Claude Desktop'a bağlama (yerel).** Dosya: `~/Library/Application Support/Claude/claude_desktop_config.json` (Claude Desktop → Ayarlar → Geliştirici → Yapılandırmayı düzenle). Bu worktree'nin yığını için:
+
+```json
+{
+  "mcpServers": {
+    "tsoft-magaza": {
+      "command": "/usr/local/bin/docker",
+      "args": ["exec", "-i", "-u", "sail", "-e", "MCP_DEFAULT_STORE=1",
+               "tsoftproje-event-laravel.test-1", "php", "artisan", "mcp:start", "magaza"]
+    }
+  }
+}
+```
+
+Ana klasördeki demo yığınında konteyner adı `backend-laravel.test-1`, demo mağaza `MCP_DEFAULT_STORE=2` (dal birleştirilip `composer install` + `migrate` sonrası). Sail ayakta olmalı; Claude Desktop yeniden başlatılınca araçlar "tsoft-magaza" altında görünür. Kontrol için terminalde: `npx @modelcontextprotocol/inspector docker exec -i -u sail tsoftproje-event-laravel.test-1 php artisan mcp:start magaza` (ya da `sail artisan mcp:inspector magaza`).
+
+**Demo için 3 soru:**
+1. "Mağaza 1'de son 30 günde en çok bakılan ürünler hangileri, bunlardan hangileri sepete eklemeye dönüşmüş?" (`analitik_en_cok_bakilan` + `analitik_sepete_eklenen`)
+2. "Müşteriler sohbette en çok hangi konuları soruyor ve hangi aramalar sonuçsuz kalmış? Kategori ağacıma bakarak kataloğa ne eklemeyi önerirsin?" (`analitik_sik_konular` + `analitik_sonucsuz_aramalar` + `kategori_agaci`)
+3. "İade süremiz kaç gün, bu hangi sayfada yazıyor? Bir de 900 TL altındaki keten ürünlerimizi listele." (`magaza_bilgisi_ara` + `urun_ara`)
+
+- Kod: `app/Mcp/{StoreAnalytics.php, Servers/MagazaServer.php, Tools/*.php}`, `routes/ai.php`, `config/services.php` → `mcp`.
+- Testler: `tests/Feature/McpServerTest.php`.
+

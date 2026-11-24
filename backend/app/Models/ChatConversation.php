@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToStore;
 use Illuminate\Database\Eloquent\Model;
 
 class ChatConversation extends Model
 {
+    use BelongsToStore;
+
     protected $fillable = ['user_id', 'store_id', 'visitor_id', 'member_id', 'context'];
 
     protected function casts(): array
@@ -18,11 +21,6 @@ class ChatConversation extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
-    }
-
-    public function store()
-    {
-        return $this->belongsTo(Store::class);
     }
 
     public function messages()

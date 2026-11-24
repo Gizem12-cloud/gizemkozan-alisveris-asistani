@@ -6,6 +6,7 @@ use App\Catalog\CatalogImporter;
 use App\Catalog\CatalogSourceResolver;
 use App\Console\Commands\Concerns\SyncsCatalog;
 use App\Models\Store;
+use App\Tenancy\StoreContext;
 use Illuminate\Console\Command;
 
 class SyncCatalog extends Command
@@ -41,6 +42,7 @@ class SyncCatalog extends Command
             return self::FAILURE;
         }
 
-        return $this->syncCatalog($store, $source, $store->catalog_url, $importer);
+        // Mimari revizyon 1: mağaza açık parametreden; yazım ve okumalar bu mağazanın bağlamında.
+        return app(StoreContext::class)->run($store, fn () => $this->syncCatalog($store, $source, $store->catalog_url, $importer));
     }
 }

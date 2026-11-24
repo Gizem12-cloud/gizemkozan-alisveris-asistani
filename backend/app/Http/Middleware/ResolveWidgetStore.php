@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Store;
+use App\Tenancy\StoreContext;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -40,6 +41,7 @@ class ResolveWidgetStore
 
         $request->attributes->set('widget_store', $store);
 
-        return $next($request);
+        // Mimari revizyon 1: isteğin geri kalanı (controller, cevap) bu mağazanın bağlamında; çıkışta bağlam geri alınır.
+        return app(StoreContext::class)->run($store, fn () => $next($request));
     }
 }

@@ -2,17 +2,15 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToStore;
 use Illuminate\Database\Eloquent\Model;
 
 class Category extends Model
 {
+    use BelongsToStore;
+
     // store_id boş = sitenin kataloğu.
     protected $fillable = ['store_id', 'external_id', 'name', 'slug', 'parent_id', 'is_active'];
-
-    public function store()
-    {
-        return $this->belongsTo(Store::class);
-    }
 
     public function children()
 {

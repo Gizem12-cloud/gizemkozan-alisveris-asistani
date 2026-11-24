@@ -22,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'widget.store' => \App\Http\Middleware\ResolveWidgetStore::class,
+            'site.catalog' => \App\Http\Middleware\UseSiteCatalog::class,
         ]);
 
         // Giriş sayfası yok (sitenin 'login' rotası repo ayırmada site reposunda kaldı, 2026-11-24). Laravel'in

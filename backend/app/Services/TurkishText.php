@@ -132,4 +132,32 @@ class TurkishText
     {
         return in_array($char, ['a', 'e', 'i', 'o', 'u'], true);
     }
+
+    // Mimari revizyon 7: OSA (yer değiştirmeli Levenshtein) uzaklığı — komut sözcüklerinde yazım toleransı için
+    // ("tmamala" ↔ "tamamla" = 2 yer değiştirme). Çok baytlı harf güvenli.
+    public static function osaDistance(string $a, string $b): int
+    {
+        $x = mb_str_split($a);
+        $y = mb_str_split($b);
+        $n = count($x);
+        $m = count($y);
+        $d = [];
+        for ($i = 0; $i <= $n; $i++) {
+            $d[$i][0] = $i;
+        }
+        for ($j = 0; $j <= $m; $j++) {
+            $d[0][$j] = $j;
+        }
+        for ($i = 1; $i <= $n; $i++) {
+            for ($j = 1; $j <= $m; $j++) {
+                $cost = $x[$i - 1] === $y[$j - 1] ? 0 : 1;
+                $d[$i][$j] = min($d[$i - 1][$j] + 1, $d[$i][$j - 1] + 1, $d[$i - 1][$j - 1] + $cost);
+                if ($i > 1 && $j > 1 && $x[$i - 1] === $y[$j - 2] && $x[$i - 2] === $y[$j - 1]) {
+                    $d[$i][$j] = min($d[$i][$j], $d[$i - 2][$j - 2] + 1);
+                }
+            }
+        }
+
+        return $d[$n][$m];
+    }
 }

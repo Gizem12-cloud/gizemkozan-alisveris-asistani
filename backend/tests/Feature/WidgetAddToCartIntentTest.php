@@ -91,18 +91,78 @@ class WidgetAddToCartIntentTest extends TestCase
         $this->assertStringContainsString('M', $response->json('reply'));
     }
 
-    public function test_product_page_wins_over_shown_product(): void
+    // Mimari revizyon 7 (2026-11-24, demo kontrolü A1): eski beklenti "ürün sayfası gösterilen üründen önce" idi; demo
+    // kontrolünde bot az önce Kanvas Sırt Çantası'nı göstermişken sayfadaki Zincir Askılı Çanta eklendi. Yeni öncelik
+    // (Gizem'in listesi): botun son tek ürünlü cevabı > kartta seçilen > sayfadaki ürün > eski listeler.
+    public function test_last_single_product_reply_wins_over_product_page(): void
     {
         $store = $this->createStore();
         $gomlek = $this->createProduct($store, $this->category($store, 'Gömlek'), '771', 'Keten Gömlek');
-        $mont = $this->createProduct($store, $this->category($store, 'Mont'), '780', 'Kaban Mont');
+        $this->createProduct($store, $this->category($store, 'Mont'), '780', 'Kaban Mont');
         $conversationId = $this->shown($store, [$gomlek]);
         $this->forbidOllama();
 
         $this->widgetPost($store, 'bunu sepete ekle', $conversationId, $this->productPage('780'))
             ->assertOk()
             ->assertJsonPath('actions.0.type', 'cart_add')
+            ->assertJsonPath('actions.0.product_id', $gomlek->id);
+    }
+
+    // A3: sohbette başka ürünler (liste) gösterilmişken sayfadaki ürün kesin odak değil → doğrudan eklenmez, onay sorulur;
+    // "evet" → eklenir.
+    public function test_product_page_after_a_list_asks_for_confirmation_then_adds_on_yes(): void
+    {
+        $store = $this->createStore();
+        $gomlek = $this->createProduct($store, $this->category($store, 'Gömlek'), '771', 'Keten Gömlek');
+        $pantolon = $this->createProduct($store, $this->category($store, 'Pantolon'), '772', 'Kumaş Pantolon');
+        $mont = $this->createProduct($store, $this->category($store, 'Mont'), '780', 'Kaban Mont');
+        $conversationId = $this->shown($store, [$gomlek, $pantolon]);
+        $this->forbidOllama();
+
+        $this->widgetPost($store, 'bunu sepete ekle', $conversationId, $this->productPage('780'))
+            ->assertOk()
+            ->assertJsonPath('reply', 'Kaban Mont ekleyeyim mi?')
+            ->assertJsonPath('actions.0.type', 'add_to_cart')
+            ->assertJsonPath('question.type', 'confirm')
+            ->assertJsonPath('question.options.0.label', 'Evet, ekle');
+
+        $this->widgetPost($store, 'evet', $conversationId, $this->productPage('780'))
+            ->assertOk()
+            ->assertJsonPath('actions.0.type', 'cart_add')
             ->assertJsonPath('actions.0.product_id', $mont->id);
+    }
+
+    public function test_confirmation_answered_no_adds_nothing(): void
+    {
+        $store = $this->createStore();
+        $gomlek = $this->createProduct($store, $this->category($store, 'Gömlek'), '771', 'Keten Gömlek');
+        $pantolon = $this->createProduct($store, $this->category($store, 'Pantolon'), '772', 'Kumaş Pantolon');
+        $this->createProduct($store, $this->category($store, 'Mont'), '780', 'Kaban Mont');
+        $conversationId = $this->shown($store, [$gomlek, $pantolon]);
+        $this->forbidOllama();
+
+        $this->widgetPost($store, 'bunu sepete ekle', $conversationId, $this->productPage('780'))->assertJsonPath('question.type', 'confirm');
+        $this->widgetPost($store, 'hayır', $conversationId, $this->productPage('780'))
+            ->assertOk()
+            ->assertJsonPath('actions', [])
+            ->assertJsonPath('reply', 'Tamam, eklemiyorum. Hangi ürünü istersin?');
+    }
+
+    // A3: listeden renkle süzülüp tek kalan ürün ("siyah olanı ekle") kesin değil → onay. (Açık ad — "montu ekle" — kesin.)
+    public function test_card_left_after_filtering_the_shown_list_is_confirmed_first(): void
+    {
+        $store = $this->createStore();
+        $category = $this->category($store, 'Mont');
+        $black = $this->createProduct($store, $category, '780', 'Kaban Mont', ['color' => 'Siyah']);
+        $white = $this->createProduct($store, $category, '781', 'Puf Mont', ['color' => 'Beyaz']);
+        $conversationId = $this->shown($store, [$black, $white]);
+        $this->forbidOllama();
+
+        $this->widgetPost($store, 'siyah olanı sepete ekle', $conversationId)
+            ->assertOk()
+            ->assertJsonPath('actions.0.type', 'add_to_cart')
+            ->assertJsonPath('actions.0.product_id', $black->id)
+            ->assertJsonPath('question.type', 'confirm');
     }
 
     // --- Ürün adıyla anma (B) ---

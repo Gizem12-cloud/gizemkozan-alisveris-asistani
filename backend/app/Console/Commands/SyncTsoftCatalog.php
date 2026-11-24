@@ -6,6 +6,7 @@ use App\Catalog\CatalogImporter;
 use App\Catalog\CatalogSource;
 use App\Console\Commands\Concerns\SyncsCatalog;
 use App\Models\Store;
+use App\Tenancy\StoreContext;
 use Illuminate\Console\Command;
 
 // Platforma göre genel komut catalog:sync; bu komut T-Soft'a özel kalır (adres argümanı, CatalogSource bağlaması).
@@ -46,7 +47,7 @@ class SyncTsoftCatalog extends Command
             return self::FAILURE;
         }
 
-        return $this->syncCatalog($store, $source, $url, $importer);
+        return app(StoreContext::class)->run($store, fn () => $this->syncCatalog($store, $source, $url, $importer));
     }
 
     // Kayıtlı biçim: şema + host (+ varsa yol), sonda "/" yok. http/https dışı → null.
