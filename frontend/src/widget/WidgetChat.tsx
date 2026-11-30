@@ -61,7 +61,7 @@ function WidgetChat({ config, initialSession }: Props) {
   const [cartVersion, setCartVersion] = useState(0);
   const bumpCart = () => setCartVersion((version) => version + 1);
   // Sohbetten sipariş akışı (karşılama, giriş, üyelik, sipariş hazırlığı): mantık flows/ altında.
-  const flows = useFlows({ config, open, messages, setMessages, platform, setPlatform, onCartChanged: bumpCart, inChatOrder, setInChatOrder });
+  const flows = useFlows({ config, open, messages, setMessages, platform, setPlatform, onCartChanged: bumpCart, inChatOrder, setInChatOrder, cart });
   // Sprint Bölüm 2: "Geçmiş" paneli açıkken mesaj listesinin yerinde önceki sohbetler.
   const [showHistory, setShowHistory] = useState(false);
   // 2026-11-23 gece: müşterinin en son seçim yaptığı kart (odak) — "M ekle", "bunu favorilere ekle".

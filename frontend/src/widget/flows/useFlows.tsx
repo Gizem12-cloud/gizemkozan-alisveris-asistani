@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { accountAdapterFor } from '../account/adapters';
+import type { CartAdapter } from '../cart/types';
 import { checkoutAdapterFor } from '../checkout/adapters';
 import type { WidgetConfig } from '../config';
 import { newMessageId } from '../messageId';
@@ -34,6 +35,7 @@ const FORM_CLOSED_TEXT = 'Tamam, formu kapattım; sohbete devam edebilirsin.';
 const CHECKOUT_TEXT = 'Siparişini birlikte hazırlayalım.';
 const RESUME_TEXT = 'Siparişe devam edelim mi?';
 const CANCEL_TEXT = 'Tamam, sipariş hazırlığını bıraktım; sepetin olduğu gibi duruyor.';
+export const EMPTIED_TEXT = 'Sepetin boşaldı.';
 const CHECKOUT_UNAVAILABLE = 'Sipariş hazırlığı bu sayfada kullanılamıyor; sepet sayfasından devam edebilirsin.';
 // [Siparişi tamamla] ya da müşteri ödeme sayfasına kendisi geçti: akış tamamlandı (Gizem, 2026-11-23).
 export const ORDER_PAGE_TEXT = 'Ödeme sayfasındasın; son onayı ve sözleşmeleri buradan verebilirsin.';
@@ -54,6 +56,8 @@ type Deps = {
   // Sohbet içi son onay (backend'in bayrağı WIDGET_IN_CHAT_ORDER; varsayılan kapalı).
   inChatOrder?: boolean;
   setInChatOrder?: (on: boolean) => void;
+  // 2026-12-01: sipariş kartının Özet adımında satır düzenleme (− / + / ×).
+  cart?: CartAdapter | null;
 };
 
 export type ReplyContext = {
@@ -90,7 +94,7 @@ export function checkoutAfter(messages: WidgetMessage[], index: number): boolean
   return messages.slice(index + 1).some((m) => m.flow?.type === 'checkout');
 }
 
-export function useFlows({ config, open, messages, setMessages, platform, setPlatform, onCartChanged, inChatOrder = false, setInChatOrder }: Deps): Flows {
+export function useFlows({ config, open, messages, setMessages, platform, setPlatform, onCartChanged, inChatOrder = false, setInChatOrder, cart = null }: Deps): Flows {
   const account = accountAdapterFor(platform);
   const checkout = checkoutAdapterFor(platform);
   const welcomeRequested = useRef(false);
@@ -175,6 +179,17 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
   function closeForm(id: string) {
     updateFlow(id, { done: true });
     append({ role: 'assistant', content: FORM_CLOSED_TEXT });
+  }
+
+  // 2026-12-01: Özet adımında satırlar çıkarılıp sepet boşaldı — kart kapanır, TEK mesaj (iki kez çağrılsa da çoğalmaz).
+  function emptiedCheckout(id: string) {
+    setMessages((prev) => {
+      const target = prev.find((m) => m.id === id);
+      if (!target?.flow || target.flow.done) return prev;
+      const closed: FlowRef = { ...target.flow, done: true };
+      const updated = prev.map((m) => (m.id === id ? { ...m, flow: closed } : m));
+      return [...updated, withId({ role: 'assistant', content: EMPTIED_TEXT })];
+    });
   }
 
   function cancelCheckout(id: string) {
@@ -278,6 +293,8 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
             inChatOrder={inChatOrder}
             onOrdered={(result) => orderedCheckout(id, result)}
             onCartChanged={onCartChanged}
+            cart={cart}
+            onEmptied={() => emptiedCheckout(id)}
             onFormOpen={setCheckoutFormOpen}
             onCommands={(commands) => {
               cardCommands.current = commands;

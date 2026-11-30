@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { AccountAdapter } from '../account/types';
+import type { CartAdapter, CartChangeResult, CartContents } from '../cart/types';
+import { CartLineRow, NOT_CHANGED } from '../CartViews';
 import { looksLikeQuestion, matchChoice, matchChoiceLoose, ordinalIn, parseCommand, phoneAnswer, PHONE_WORDS, restAfter, sameWord, wordsOf } from '../commands';
 import type {
   Address,
@@ -17,7 +19,7 @@ import { formatPrice } from '../format';
 import { AddressFormCard } from './AddressFormCard';
 import { maskPhone, nextStep, previousStep, resumeStep } from './checkoutSteps';
 import { navigation } from './navigation';
-import type { CheckoutStep } from './types';
+import { CHECKOUT_STEPS, type CheckoutStep } from './types';
 
 // Sipariş hazırlığı kartı. Akışı kod yönetir: giriş kontrolü → sepet özeti (+ isteğe bağlı indirim kodu) → adres
 // (kayıtlı, düzenlenen ya da widget'ta yeni) mağazanın siparişine bağlanır → maskeli telefon onayı → kargo → ödeme yöntemi
@@ -46,6 +48,8 @@ export const CANCEL_QUESTION = 'Sipariş hazırlığını bırakmak istediğine 
 // adımında uygulanır. Tek kargo seçeneği sorulmadan seçilir ve söylenir; birden fazlaysa sorulur (cümlede "aras kargo"
 // geçtiyse o seçilir). Söz, ilgili adımın verisi yüklenince işlenir.
 const PAYMENT_HINTS = ['kapida', 'nakit', 'havale', 'eft', 'kredi', 'kart', 'odeme', 'iyzico', 'stripe'];
+// Ödeme yöntemi adlarında yöntemi ayırt etmeyen sözler ("Kapıda Ödeme"deki "ödeme").
+const GENERIC_PAYMENT_WORDS = new Set(['odeme', 'odemesi', 'ile', 've']);
 const PHONE_PATTERN = /^(?:90|0)?5\d{9}$/;
 const PHONE_FORMAT = 'Cep telefonunu 05XX XXX XX XX biçiminde yaz.';
 const PHONE_SAVED = 'Adresindeki telefon güncellendi.';
@@ -78,6 +82,10 @@ type Props = {
   onFormOpen?: (open: boolean) => void;
   // Yazılı / sesli komutların kaydı (useFlows); kart kapanınca null.
   onCommands?: (commands: CardCommands | null) => void;
+  // 2026-12-01: Özet adımında satır başına − / + / × (mevcut sepet adaptörüyle). Yoksa özet salt okunur.
+  cart?: CartAdapter | null;
+  // Özet adımında yapılan değişiklikle sepet boşaldı: kart kapanır, "Sepetin boşaldı." (useFlows).
+  onEmptied?: () => void;
 };
 
 // Adres formu: yeni adres ya da kayıtlı adresi düzenleme.
@@ -97,12 +105,18 @@ export function CheckoutCard({
   onCommands,
   inChatOrder = false,
   onOrdered,
+  cart = null,
+  onEmptied,
 }: Props) {
   const capabilities = checkout.capabilities();
   // Seçimler hafızada tutulmadığı için oturumdan geri gelen kart adres sonrası adımlardan başlamaz.
   const [step, setStep] = useState<CheckoutStep>(resumeStep(startStep));
   const [summary, setSummary] = useState<CheckoutSummary | null | undefined>(undefined);
   const [summaryVersion, setSummaryVersion] = useState(0);
+  // Özet adımının düzenlenebilir satırları (sepet adaptörünün listesi; özetle aynı tazelikte okunur) ve bu kartta
+  // satır değiştirildi mi (boşalınca kart kapanır; kart boş sepetle açıldıysa eski davranış: "Sepetin boş.").
+  const [contents, setContents] = useState<CartContents | null | undefined>(undefined);
+  const edited = useRef(false);
   const [addresses, setAddresses] = useState<Address[] | null | undefined>(undefined);
   const [addressForm, setAddressForm] = useState<AddressFormState>(null);
   const [address, setAddress] = useState<Address | null>(null);
@@ -151,14 +165,18 @@ export function CheckoutCard({
   useEffect(() => {
     if (!loggedIn || step !== 'summary') return;
     let alive = true;
-    checkout
-      .summary()
-      .then((loaded) => alive && setSummary(loaded))
-      .catch(() => alive && setSummary(null));
+    // Satırlar ve toplamlar birlikte, mağazadan taze (cart/load); boşaldıysa (bu kartta değiştirildiyse) kart kapanır.
+    Promise.all([checkout.summary().catch(() => null), cart ? cart.getContents().catch(() => null) : Promise.resolve(null)]).then(([loaded, lines]) => {
+      if (!alive) return;
+      setSummary(loaded);
+      setContents(lines);
+      if (edited.current && loaded !== null && loaded.lines.length === 0) onEmptied?.();
+    });
     return () => {
       alive = false;
     };
-  }, [checkout, loggedIn, step, summaryVersion]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkout, cart, loggedIn, step, summaryVersion]);
 
   useEffect(() => {
     if (!loggedIn || step !== 'address') return;
@@ -267,6 +285,9 @@ export function CheckoutCard({
 
   // keep: bir sonraki adımda görünecek notlar (kendiliğinden yapılanlar).
   function go(next: CheckoutStep, keep: string[] = []) {
+    // 2026-12-01: geriye gidilince (Geri butonu dahil) saklı söz silinir — müşteri adımı yeniden cevaplıyor; eski söz
+    // sonraki adımlarda kendiliğinden uygulanmasın.
+    if (CHECKOUT_STEPS.indexOf(next) < CHECKOUT_STEPS.indexOf(step)) queued.current = null;
     // Kargo / ödeme seçenekleri, mağazanın özeti ve sözleşmeler her adımda taze okunur; onay kutusu işaretsiz başlar.
     if (next === 'shipping' || next === 'payment') setOptions(undefined);
     if (next === 'finish') {
@@ -386,6 +407,17 @@ export function CheckoutCard({
     } finally {
       setBusy(false);
     }
+  }
+
+  // Özet adımında satır işlemi (− / + / ×): sepet adaptörüyle, sonra özet ve satırlar taze okunur.
+  async function changeLine(operation: () => Promise<CartChangeResult>) {
+    const result = await run(operation);
+    edited.current = true;
+    if (result !== null && !result.ok) setNotice({ status: 'error', message: result.message || NOT_CHANGED });
+    else if (result === null) setNotice({ status: 'error', message: NOT_CHANGED });
+    else setNotice(null);
+    setSummaryVersion((version) => version + 1);
+    onCartChanged();
   }
 
   async function applyCoupon(code: string) {
@@ -715,7 +747,9 @@ export function CheckoutCard({
   // İleri sarma: bekleyen söz bu adımda denenir; cevap yoksa söz bekler, adımın sorusu sorulur.
   async function advance(text: string) {
     const reply = await answerStep(text, false);
-    if (reply === null) queued.current = { text, waiting: step };
+    // Ödeme adımına cevap olmayan saklı söz atılır: sonraki adım son adım; ödeme sorusu müşteriye sorulur ve onun cevabı
+    // eski sözle birleşmez (2026-12-01).
+    if (reply === null) queued.current = step === 'payment' ? null : { text, waiting: step };
   }
 
   // Cümlenin bu adıma ait kısmı: cevap bulunursa adım işlenir, kalan söz sonraki adımlara geçer (queued) ve onay metni
@@ -774,15 +808,23 @@ export function CheckoutCard({
           return `${chosenPayment.label} · ${option.label} seçildi.`;
         }
         const choices = options?.choices ?? [];
+        // 2026-12-01 (demo: ödeme adımı atlanıyordu): yöntem ancak cümlede TEK bir yöntem açıkça geçiyorsa seçilir. İçinde
+        // birden çok yöntem geçen cümle ("havale ya da kapıda ödeme", botun okuduğu yöntem listesinin yankısı) seçim
+        // sayılmaz — eskiden en çok kelimesi tutan yöntem seçiliyor, liste hiç gösterilmiyordu. Saklı sözde (önceki
+        // adımlardan gelen) yöntem adı yoksa da seçilmez.
+        const named = namedPayments(text, choices);
+        if (named === null || (!direct && named.length === 0)) return null;
         const labels = choices.map((choice) => [choice.label, choice.detail ?? '', ...(choice.options ?? []).map((o) => o.label)]);
         // Eşitlikte (ör. "kredi kartı": "Kredi kartı" yöntemi ve kapıda ödemenin "Kredi kartı (kapıda)" seçeneği) yöntemin
         // kendi adı belirler.
         const own = choices.map((choice) => [choice.label, choice.detail ?? '']);
         const index =
-          (direct ? matchChoice(text, labels) : null) ??
-          (loose ? matchChoiceLoose(text, labels) : null) ??
-          (direct ? matchChoice(text, own) : null) ??
-          (loose ? matchChoiceLoose(text, own) : null);
+          named.length === 1
+            ? choices.indexOf(named[0])
+            : ((direct ? matchChoice(text, labels) : null) ??
+              (loose ? matchChoiceLoose(text, labels) : null) ??
+              (direct ? matchChoice(text, own) : null) ??
+              (loose ? matchChoiceLoose(text, own) : null));
         if (index === null) return null;
         const choice = choices[index];
         // "kapıda nakit": yöntem ve alt seçenek birlikte (yöntemin kendi adındaki sözler alt seçeneği belirlemez).
@@ -794,6 +836,32 @@ export function CheckoutCard({
       default:
         return null;
     }
+  }
+
+  // Cümlede adı açıkça geçen ödeme yöntemleri (yöntemi ayırt eden kendi ad sözleriyle). İki yöntem geçiyorsa ama
+  // birinin alt seçeneği diğerinin adını da kapsıyorsa ("kapıda kredi kartı" → Kapıda ödeme · Kredi kartı (kapıda)) o
+  // yöntem. null: birden çok yöntem geçiyor (belirsiz) — seçilmez.
+  function namedPayments(text: string, choices: Choice[]): Choice[] | null {
+    const spoken = wordsOf(text);
+    const said = (words: string[]) => words.filter((word) => spoken.some((item) => sameWord(item, word)));
+    const own = (choice: Choice) =>
+      wordsOf(choice.label).filter(
+        (word) =>
+          word.length >= 3 &&
+          !GENERIC_PAYMENT_WORDS.has(word) &&
+          !choices.some((other) => other !== choice && wordsOf(other.label).some((otherWord) => sameWord(otherWord, word))),
+      );
+    const named = choices.filter((choice) => said(own(choice)).length > 0);
+    if (named.length <= 1) return named;
+
+    const covering = named.filter((choice) =>
+      named.every(
+        (other) =>
+          other === choice ||
+          (choice.options ?? []).some((option) => said(own(other)).every((word) => wordsOf(option.label).some((label) => sameWord(label, word)))),
+      ),
+    );
+    return covering.length === 1 ? covering : null;
   }
 
   function optionIn(text: string, choice: Choice): ChoiceOption | null {
@@ -926,19 +994,41 @@ export function CheckoutCard({
         return card(<div className="tc-flow-note">Sepetin boş. Önce sepetine ürün ekleyebilirsin.</div>);
       }
 
+      const editable = cart !== null && contents && contents.lines.length > 0;
+      // Satır adı ve varyant özetin satırından (aynı sepet, aynı sıra): kartta görünen metin değişmesin.
+      const rows = editable
+        ? contents.lines.map((line, index) =>
+            summary.lines.length === contents.lines.length ? { ...line, title: summary.lines[index].title, variantName: summary.lines[index].variantName } : line,
+          )
+        : [];
       return card(
         <>
-          <ul className="tc-summary-lines" aria-label="Sepetindeki ürünler">
-            {summary.lines.map((line, index) => (
-              <li key={index}>
-                <span>
-                  {line.title}
-                  {line.variantName ? ` · ${line.variantName}` : ''} × {line.quantity}
-                </span>
-                {line.lineTotal !== null && <span>{formatPrice(line.lineTotal)}</span>}
-              </li>
-            ))}
-          </ul>
+          {editable ? (
+            <ul className="tc-cart-lines" aria-label="Sepetindeki ürünler">
+              {rows.map((line) => (
+                <CartLineRow
+                  key={`${line.productId}:${line.variantId ?? ''}:${line.role}`}
+                  line={line}
+                  busy={busy}
+                  readonly={contents.locked === true}
+                  onQuantity={(quantity) => void changeLine(() => cart.setQuantity(line.productId, line.variantId, quantity))}
+                  onRemove={() => void changeLine(() => cart.removeLine(line.productId, line.variantId))}
+                />
+              ))}
+            </ul>
+          ) : (
+            <ul className="tc-summary-lines" aria-label="Sepetindeki ürünler">
+              {summary.lines.map((line, index) => (
+                <li key={index}>
+                  <span>
+                    {line.title}
+                    {line.variantName ? ` · ${line.variantName}` : ''} × {line.quantity}
+                  </span>
+                  {line.lineTotal !== null && <span>{formatPrice(line.lineTotal)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
           <SummaryRows rows={summary.rows} label="Sepet özeti" />
 
           {summary.couponCode ? (

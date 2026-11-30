@@ -5,7 +5,7 @@ import type { CartAdapter, CartChangeResult, CartContents, CartLine } from './ca
 import { formatPrice } from './format';
 import type { CartAddState } from './types';
 
-const NOT_CHANGED = 'Sepet güncellenemedi, birazdan tekrar dener misin?';
+export const NOT_CHANGED = 'Sepet güncellenemedi, birazdan tekrar dener misin?';
 
 // Eklemeden sonra mağazanın o anki sepeti (cart/load — taze; rakam backend'den gelmez).
 function AddedSummary({ cart }: { cart: CartAdapter }) {
@@ -224,7 +224,8 @@ export function CartListView({
   );
 }
 
-function CartLineRow({
+// Sepet listesi ve sipariş kartının Özet adımı (2026-12-01) aynı satırı kullanır.
+export function CartLineRow({
   line,
   busy,
   readonly,

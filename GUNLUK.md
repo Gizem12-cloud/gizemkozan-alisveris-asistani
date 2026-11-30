@@ -1253,3 +1253,9 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 ### Mimari revizyon — 7. IntentRouter, backend kısmı (2026-11-24, YARIDA)
 
 - Değişen: `app/Chat/ProductTalk.php` (odak sırası, onay, A2/A5/A6), `app/Services/CheckoutIntent.php` (yazım toleransı), `app/Services/TurkishText.php` (`osaDistance`), `app/Http/Controllers/WidgetScriptController.php` (ETag). Testler: `DemoIssuesTest` 6, `WidgetAddToCartIntentTest` +3 ve 1 değişen → PHPUnit 587 → **596/596**. Eval: geliştirme 115 cümle YANLIŞ 2 · 110/115 · 3; sınav YANLIŞ 1 · 29/34 · 4. Kalanlar: STATE.md → Şu an.
+
+### Sipariş kartı: ödeme adımı ve Özet düzenleme (2026-12-01)
+
+- Kök araması: kart tek başına (gerçek T-Soft adaptörü, sahte mağaza, tek kargo), tam widget simülasyonu (bayrak açık / kapalı, yazılı diziler), geliştirme sayfasında gerçek tarayıcı (iki ardışık akış) ve 693 yazılı / buton kombinasyonu — ödeme yalnızca cümlede yöntem geçince atlanıyordu; içinde iki yöntem geçen cümle (yöntem listesinin yankısı, "havale ya da kapıda ödeme") de tek yönteme bağlanıyordu → kök. Kararlar: KARARLAR.md → "Sipariş kartı: ödeme adımı ve Özet düzenleme".
+- Değişen: `frontend/src/widget/flows/CheckoutCard.tsx` (`namedPayments`, saklı söz kuralları, Özet satırları), `flows/useFlows.tsx` (`cart`, `emptiedCheckout`, `EMPTIED_TEXT`), `WidgetChat.tsx` (sepet adaptörü akışlara), `CartViews.tsx` (`CartLineRow`, `NOT_CHANGED` dışa açıldı). Yeni testler: `checkoutPaymentStep.test.tsx` 12, `checkoutSummaryEdit.test.tsx` 6 → Vitest 427 → 445/445; eski testlerin beklentisi değişmedi. PHPUnit 596/596; eval değişmedi. Widget build 395,30 kB (gzip 119,06 kB).
+- STATE.md'ye "Korunacak davranışlar (Gizem onaylı)" bölümü; KARARLAR.md → Çalışma kuralları'na kural.
