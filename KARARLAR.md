@@ -729,6 +729,14 @@ Bu iş için testleri Claude yazdı (Gizem onayı; CLAUDE.md'deki tests/ kuralı
   mağaza ürünlerini dışarıda bırakır; fiyatı 0 / boş kartta fiyat satırı yok. Site kartı ve MCP değişmedi.
 - 778 (tanıtım, satışa kapalı, uyarısız) işaretlenmedi (SONRA).
 
+### 7a-1 — IntentRouter (saf taşıma)
+- `services.chat.router` = env `CHAT_ROUTER` ('intent' varsayılan). Site ucu (`/api/chat`) ve 'legacy' → `handleMessageLegacy`
+  (eski gövde, tek fark: tekrar korumasının ataması `ChatResponder::guard`). Bilinmeyen değer → legacy + log uyarısı.
+- `IntentRouter::STEPS` eski 0-15 dal sırası; adımlar sırayla, ilk cevap veren kazanır; yan etki sırası korunur.
+  Yardımcılar `ChatResponder`'da (iki yol ortak).
+- Fark testi `RouterCharacterizationTest`: eski ↔ yeni birebir (JSON, context, mesajlar, iz, model ve gömme çağrıları);
+  kasıtlı farklar `ALLOWED_DIFFERENCES`'ta adıyla. Eval komutu bu gece router'a bağlanmadı (SONRA).
+
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 
 ```

@@ -629,3 +629,8 @@ Senkron: `TsoftCatalogSource::readProductPage` (ürün sayfası, tek GET) → `P
 (not, butonsuz) / `ProductTalk::propose` ve `browserAction` (ekleme yok, sabit cevap) / `widgetSystemPrompt` (fiyatsız) /
 fiyat süzgeci ve `ShownResultsFollowUp` sıralaması (fiyatsız kart dışarıda).
 
+### 14.5 IntentRouter (7a-1)
+`POST /api/widget/chat` → ChatController::widget → handleMessage: `CHAT_ROUTER` 'intent' ise `IntentRouter::handle`
+(begin: maskele + kullanıcı mesajını kaydet + extractFilters → route: STEPS sırasıyla; model son adım), değilse ve sitede
+`handleMessageLegacy`. Cevap yazımı her iki yolda `ChatResponder::respond` (7c-1 tekrar koruması dahil).
+

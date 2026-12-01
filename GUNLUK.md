@@ -1297,3 +1297,8 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 - İşaret: ana ürün bloğundaki bayi girişi uyarısı (temaya özgü). `products.price_requires_login` migration'ı, senkron, kart, sohbetten / modelden ekleme, modele giden liste, fiyat süzgeci ve sıralaması, widget kartı. Demo'da 777 işaretli, 771 ve 778 değil.
 - Testler: `DealerPriceTest` (7), `dealerPriceCard.test.tsx` (3). PHPUnit 616/616, Vitest 510/510; eval 112/117, sınav 29/34.
 
+### Gece işi — 7a-1: IntentRouter (saf taşıma)
+
+- `ChatResponder` (ortak yardımcılar), `IntentRouter` (eski dal sırasıyla adım zinciri), `RouterTurn`; `CHAT_ROUTER` anahtarı; eski gövde `handleMessageLegacy`.
+- Fark testi `RouterCharacterizationTest`: 117 geliştirme cümlesi + elle senaryolar (bağlam, sipariş, sepet / odak, seçenek, RAG sayfalı / sayfasız, anlamsal, site akışları, kişisel veri, yankı, model: araçsız / search / get / add / remove / bilinmeyen / metin argüman / zaman aşımı / bütçe). Fark 0. PHPUnit 618/618 iki yolla.
+

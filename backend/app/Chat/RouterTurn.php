@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Chat;
+
+use App\AI\ModelGateway;
+use App\Models\ChatConversation;
+use App\Services\ChatTools;
+use App\Services\WidgetTurn;
+
+// Gece işi 7a-1: IntentRouter adımlarının paylaştığı tur durumu (eski handleMessage'in yerel değişkenleri).
+final class RouterTurn
+{
+    public ?ProductTalk $talk = null;
+
+    public ?array $intent = null;
+
+    public array $state = [];
+
+    public array $categoryCandidates = [];
+
+    public ?string $brand = null;
+
+    public bool $brandIsFuzzy = false;
+
+    public bool $hasOtherFilter = false;
+
+    public bool $hasSignalThisTurn = false;
+
+    public function __construct(
+        public readonly ChatConversation $conversation,
+        public readonly string $message,
+        public readonly string $safeMessage,
+        public readonly ModelGateway $model,
+        public readonly ChatTools $tools,
+        public readonly WidgetTurn $widget,
+        public readonly array $filters,
+    ) {
+    }
+}

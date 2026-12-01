@@ -328,4 +328,5 @@ Sebep ikisinde de aynı: cevaplar yeni kategori isteği sayılıyor, state sıf�
 ## Gece işi (2026-12-01) — bekleyenler
 
 - **778 (Örnek Ürün 8 — Tanıtım Ürünü):** satışa kapalı ama sayfada bayi uyarısı yok; ürün sayfasında gizli fiyat alanı (`#product-price`) yok. Bot kartta 999 TL ve "Sepete ekle" gösteriyor, eklemeyi T-Soft reddediyor ("Bu Ürün Satışa Kapalıdır" → karar K). Tespit için işaret seçimi (fiyat alanının yokluğu mu, vitrin API'sinde başka bir alan mı) Gizem'in kararı.
+- **Eval'i router'a bağla:** eval'in yönlendirme kopyasını (ChatCatalogEval) IntentRouter'a bağla; sınavı bağlamadan önce ve sonra ölç (gece işi 7a-1'de bilerek bağlanmadı — ölçüm aracı aynı gece değişmesin).
 

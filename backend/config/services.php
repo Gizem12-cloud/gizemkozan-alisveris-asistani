@@ -14,6 +14,12 @@ return [
     |
     */
 
+    // Gece işi 7a-1 (2026-12-01): widget sohbetinin karar akışı — 'intent' (IntentRouter, varsayılan) ya da 'legacy'
+    // (eski handleMessage gövdesi). Site ucu her zaman eski yolda. Kaçış: CHAT_ROUTER=legacy + config:clear.
+    'chat' => [
+        'router' => env('CHAT_ROUTER', 'intent'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
