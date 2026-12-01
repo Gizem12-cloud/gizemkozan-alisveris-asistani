@@ -1276,3 +1276,8 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 - `backend/tests/Feature/NoResultRepliesTest.php` (3): ürün bulunamadı, ad bulunamadı, kataloğumda yok cevapları `StoreAnalytics::NO_RESULT_REPLIES` başlangıçlarından biriyle başlar.
 - Hepsi bugünkü kodda yeşil (hata bulgusu yok). PHPUnit 606/606, Vitest 452/452; eval ve hız TABAN'da.
 
+### Gece işi — S: ödeme seçildikten sonra sepet kilidi
+
+- Değişen: `flows/types.ts` (FlowRef.cartLocked + parseFlowRef), `flows/CheckoutCard.tsx` (kilit ref'i, `toSummary`, `CardCommands.toSummary`), `flows/useFlows.tsx` (`cartLocked`, `backToSummary`, kilidin resume'a ve yeni karta taşınması), `flows/texts.ts` (metinler), `WidgetChat.tsx` (bloklanan sepete ekleme cevabı, not + [Özet'e dön], kart / Geri al / liste bağlantıları), `CartViews.tsx` (`paymentLock`), `ProductCardView.tsx` (`onLocked`), `localCommands.ts` (`cartLocked`).
+- Test: `frontend/tests/widget/cartLock.test.tsx` (7). Vitest 452 → 459/459, lint ve tsc temiz, widget build 397,6 kB.
+

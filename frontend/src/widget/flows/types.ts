@@ -16,9 +16,11 @@ export type FlowRef =
   | { type: 'register'; then?: 'checkout'; done?: true }
   // step: en son ulaşılan adım (araya soru girince oradan devam); done: kart kapandı (vazgeçildi ya da tamamlandı);
   // completed: müşteri mağazanın ödeme sayfasına geçti — akış bitti, kart bir daha açılmaz (Gizem, 2026-11-23).
-  | { type: 'checkout'; step?: CheckoutStep; done?: true; completed?: true }
-  // Sipariş sırasında araya serbest soru girdi: "Siparişe devam edelim mi?"
-  | { type: 'resume'; step: CheckoutStep; done?: true }
+  // cartLocked (gece işi S, 2026-12-01): bu akışta ödeme yöntemi seçildi ve kart Özet'e dönmedi — akış açıkken sepet
+  // widget'tan değiştirilemez (yenilemede de). Özet'e dönünce ya da kart kapanınca kalkar.
+  | { type: 'checkout'; step?: CheckoutStep; done?: true; completed?: true; cartLocked?: boolean }
+  // Sipariş sırasında araya serbest soru girdi: "Siparişe devam edelim mi?" (kilit kartla birlikte taşınır).
+  | { type: 'resume'; step: CheckoutStep; done?: true; cartLocked?: boolean }
   // "adreslerim" (2026-11-24): kayıtlı adresler kartı (Düzenle, yeni adres); done: kapatıldı.
   | { type: 'addresses'; done?: true };
 
@@ -27,6 +29,7 @@ export function parseFlowRef(value: unknown): FlowRef | null {
   const v = value as Record<string, unknown>;
   const done = v.done === true ? { done: true as const } : {};
   const then = v.then === 'checkout' ? { then: 'checkout' as const } : {};
+  const cartLocked = v.cartLocked === true ? { cartLocked: true } : {};
 
   switch (v.type) {
     case 'welcome':
@@ -37,10 +40,10 @@ export function parseFlowRef(value: unknown): FlowRef | null {
     case 'checkout': {
       // Tamamlanan kart her zaman kapalıdır.
       const completed = v.completed === true ? { done: true as const, completed: true as const } : done;
-      return isStep(v.step) ? { type: 'checkout', step: v.step, ...completed } : { type: 'checkout', ...completed };
+      return isStep(v.step) ? { type: 'checkout', step: v.step, ...completed, ...cartLocked } : { type: 'checkout', ...completed, ...cartLocked };
     }
     case 'resume':
-      return isStep(v.step) ? { type: 'resume', step: v.step, ...done } : null;
+      return isStep(v.step) ? { type: 'resume', step: v.step, ...done, ...cartLocked } : null;
     case 'addresses':
       return { type: 'addresses', ...done };
     default:

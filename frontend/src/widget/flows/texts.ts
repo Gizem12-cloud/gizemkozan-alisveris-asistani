@@ -13,3 +13,7 @@ export function welcomeText(session: Session, hasProducts = false): string {
 export function greetingText(salute: string, firstName: string | null): string {
   return `${salute}${firstName ? ` ${firstName}` : ''}! ${OPENING_QUESTION}`;
 }
+
+// Gece işi S (Gizem, 2026-12-01): ödeme yöntemi seçildikten sonra akış açıkken sepet widget'tan değiştirilemez.
+export const CART_LOCKED_TEXT = "Ödeme yöntemini seçtin; sepeti değiştirmek için Özet'e dön.";
+export const BACK_TO_SUMMARY = "Özet'e dön";

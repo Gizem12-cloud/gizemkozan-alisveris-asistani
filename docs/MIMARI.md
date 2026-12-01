@@ -607,3 +607,11 @@ mesaj → `PersonalDataMasker::mask` (kayıt) → `StoreInfo::matches` (konu; ye
 → bulma (`StoreKnowledge::search`, yer tutucular atılmış metin) → kapsama → model (system: parçalar; user: MASKELİ mesaj)
 → sayı / yer tutucu doğrulaması → kaynak bağlantısı kodla. `chat_traces.input_summary` maskeli (zaten öyleydi; artık girdi de maskeli).
 
+
+### 14.2 Sepet kilidi (S)
+Durum widget'ta: `CheckoutCard` (ödeme seçildi → kilit; Özet → kalkar) → `onCartLock` → `useFlows.updateFlow(cartLocked)`
+→ sessionStorage'daki FlowRef. `flows.cartLocked` = etkin akış (checkout ya da resume) açık ve `cartLocked`. WidgetChat
+kilidi şuralara verir: `CartListView.paymentLock` (salt okunur + not + [Özet'e dön]), `ProductCardView.onLocked`,
+`undoCartAdd`, `runLocalCommand(cartLocked)`, cevaptaki `cart_add` / `add_to_cart` (çalıştırılmaz). Backend'e kart durumu
+gitmez; kilit mağazaya hiçbir istek atmadan widget içinde uygulanır.
+

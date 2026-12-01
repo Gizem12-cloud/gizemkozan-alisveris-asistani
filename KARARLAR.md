@@ -659,6 +659,21 @@ Bu iş için testleri Claude yazdı (Gizem onayı; CLAUDE.md'deki tests/ kuralı
   "[Şirket Ünvanı]", "[email@siteadiniz.com]" sayfanın HTML'inde de yer tutucu → okuma hatası değil, kod değişmedi. RAG
   açıldığı için kargo ücreti / teslim süresi sorularına "bulamadım + sayfa" ya da alıntı gelir (mağaza sayfaları doldurmalı).
 
+### S — ödeme seçildikten sonra sepet kilidi (yalnız widget)
+- Kural (Gizem): sepet, ödeme yöntemi seçilene kadar düzenlenebilir (Özet'te − / + / ×). Ödeme seçildikten sonra, akış
+  açıkken sepet widget içinden değiştirilemez; Geri ile ya da [Özet'e dön] ile Özet'e gelinince kilit kalkar.
+- Kilit kartın içinde: `choosePayment` başarılı olunca açılır, `go('summary')` / [Özet'e dön] kaldırır. Kilit yapışkandır:
+  Geri ile ödemeden kargoya dönmek kaldırmaz (yalnız Özet). Kart kapanınca (Vazgeç, tamamlandı, boşaldı) kalkar.
+- `FlowRef.cartLocked` (yalnız bu alan; `parseFlowRef` `true` dışını atar): yenilemede kart adresten başlasa da kilit sürer.
+  Araya serbest soru girip "Siparişe devam edelim mi?" çıkınca kilit o mesaja taşınır ("sepeti göster" listesi de kilitli
+  gelir); Devam ile açılan kart kilitli başlar. Bu taşıma promptta yazmıyordu; "sepeti göster" backend'e gidip araya
+  "Siparişe devam edelim mi?" eklediği için (a)'nın tutması bunu gerektirdi.
+- Kilitliyken: canlı liste salt okunur + "Ödeme yöntemini seçtin; sepeti değiştirmek için Özet'e dön." + [Özet'e dön];
+  backend'in `cart_add` / `add_to_cart`'ı çalışmaz, o cevabın yerine yalnız not (afterReply çalışmaz → kart açık kalır);
+  yerel `cartRemove` / `cartQuantity` / `undoAdd` not verir; kart butonları ("Sepete ekle", seçenekler) ve "Sepete eklendi"
+  satırındaki Geri al not ekler. [Özet'e dön] notun altında yalnız kilit sürerken görünür (mesaj alanı eklenmedi; metin eşleşmesi).
+- Metinler `flows/texts.ts` (`CART_LOCKED_TEXT`, `BACK_TO_SUMMARY`).
+
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 
 ```

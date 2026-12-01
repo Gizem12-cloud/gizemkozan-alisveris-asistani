@@ -4,6 +4,7 @@ import type { CartAdapter, CartLine } from './cart/types';
 import { matchChoice, ordinalIn, parseCommand, wordsOf, type Command } from './commands';
 import type { FavoritesAdapter } from './favorites/types';
 import type { CommandReply } from './flows/CheckoutCard';
+import { CART_LOCKED_TEXT } from './flows/texts';
 import { navigation } from './flows/navigation';
 import type { Flows } from './flows/useFlows';
 import type { CartAddState, ProductCard, WidgetMessage } from './types';
@@ -25,6 +26,8 @@ export type LocalDeps = {
   showHistory: () => void;
   bumpCart: () => void;
   undoCartAdd: (state: CartAddState) => Promise<string | null>;
+  // Gece işi S: sepet kilitli (ödeme seçildi): satır / adet / geri al komutları not verir, sepete istek gitmez.
+  cartLocked?: boolean;
 };
 
 // Sepet komutlarında ürün adı dışındaki sözler.
@@ -49,8 +52,10 @@ export async function runLocalCommand(text: string, wantSpeech: boolean, deps: L
       return changeFavorite(text, command.type === 'favoriteAdd', deps);
     case 'cartRemove':
     case 'cartQuantity':
+      if (deps.cartLocked && deps.cart) return { reply: CART_LOCKED_TEXT };
       return deps.cart ? changeCartLine(text, command, deps.cart, deps) : null;
     case 'undoAdd':
+      if (deps.cartLocked) return { reply: CART_LOCKED_TEXT };
       return undoLastAdd(deps);
     case 'goCart': {
       const url = deps.cart?.cartUrl() ?? null;

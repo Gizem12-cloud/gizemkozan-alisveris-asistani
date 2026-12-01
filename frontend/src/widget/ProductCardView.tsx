@@ -27,6 +27,8 @@ type Props = {
   onFocus?: (productId: number, selection: Selection) => void;
   // Favori (sadece platform destekliyorsa): kalp butonu.
   favorite?: { active: boolean; onToggle: () => void };
+  // Gece işi S: sepet kilitli (ödeme seçildi) — butonlar görünür, basınca not (sepet isteği yok).
+  onLocked?: (() => void) | null;
 };
 
 type AddState = { status: 'idle' } | { status: 'adding' } | { status: 'done'; result: AddToCartResult };
@@ -35,7 +37,7 @@ const ADD_FAILED = 'Ürün sepete eklenemedi, birazdan tekrar dener misin?';
 
 // Ürün kartı ve sepete ekleme (06 kararları 1-6, H, I, çarpı). Seçim mantığı cart/selection.ts'de; sepet isteği
 // platformun adaptöründe. Kart durumu (seçim, "eklendi") oturuma yazılmaz: sayfa değişince kart baştan başlar.
-function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFocus, favorite }: Props) {
+function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFocus, favorite, onLocked = null }: Props) {
   const [selection, setSelection] = useState<Selection>(() => initialSelection(product));
   const [addState, setAddState] = useState<AddState>({ status: 'idle' });
 
@@ -47,6 +49,10 @@ function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFo
   const quantity = requestedQuantity ?? 1;
 
   function handleSelect(name: string, value: string) {
+    if (onLocked) {
+      onLocked();
+      return;
+    }
     const next = selectValue(product, selection, name, value);
     setSelection(next);
     onFocus?.(product.id, next);
@@ -55,6 +61,10 @@ function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFo
   }
 
   async function handleAdd() {
+    if (onLocked) {
+      onLocked();
+      return;
+    }
     if (!activeCart || externalId === undefined || addState.status === 'adding' || !canAddToCart(product, selection)) {
       return;
     }

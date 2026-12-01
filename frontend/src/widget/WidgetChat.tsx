@@ -6,6 +6,7 @@ import { readPageContext } from './platforms';
 import { CartAddLine, CartListView } from './CartViews';
 import { favoritesAdapterFor } from './favorites/adapters';
 import { FavoritesView } from './FavoritesView';
+import { BACK_TO_SUMMARY, CART_LOCKED_TEXT } from './flows/texts';
 import { checkoutAfter, useFlows } from './flows/useFlows';
 import { knownNames, runLocalCommand } from './localCommands';
 import { newMessageId } from './messageId';
@@ -140,6 +141,7 @@ function WidgetChat({ config, initialSession }: Props) {
       showHistory: () => setShowHistory(true),
       bumpCart,
       undoCartAdd,
+      cartLocked: flows.cartLocked,
     });
     if (local) {
       const user: WidgetMessage = { id: newMessageId(), role: 'user', content: text };
@@ -162,6 +164,8 @@ function WidgetChat({ config, initialSession }: Props) {
     const focusOptions = focus && Object.keys(focus.options).length > 0 ? { options: focus.options } : {};
     const context = { ...readPageContext(), ...(focus ? { focus: { product_id: focus.productId, ...focusOptions } } : {}) };
     const flowBefore = flows.beforeSend();
+    // Gece işi S: gönderim anında sepet kilitliyse cevaptaki sepete ekleme çalıştırılmaz.
+    const lockedBefore = flows.cartLocked;
 
     setMessages((prev) => [...prev, { id: newMessageId(), role: 'user', content: text }]);
     if (spoken === undefined) setInput('');
@@ -183,6 +187,14 @@ function WidgetChat({ config, initialSession }: Props) {
         setConversationId(res.conversation_id);
         if (res.platform) setPlatform(res.platform);
         if (typeof res.features?.in_chat_order === 'boolean') setInChatOrder(res.features.in_chat_order);
+        // Gece işi S: kilitliyken cart_add / add_to_cart çalıştırılmaz; cevabın metni, ekleme satırı ve onay kartı yerine
+        // yalnız not + [Özet'e dön] (sipariş kartı açık kalır, mağazaya sepet isteği gitmez).
+        if (lockedBefore && res.actions.some((action) => action.type === 'cart_add' || action.type === 'add_to_cart')) {
+          const blocked: WidgetMessage = { id: newMessageId(), role: 'assistant', content: CART_LOCKED_TEXT };
+          setMessages((prev) => [...prev, blocked]);
+          if (dictated) voice.announce(CART_LOCKED_TEXT);
+          return { message: blocked, cart: null, speech: CART_LOCKED_TEXT };
+        }
         const cartRequests = cartRequestsOf(res.actions);
         const cartLink = res.actions.some((action) => action.type === 'get_cart' || action.type === 'remove_from_cart');
         // Karar 6: kod emin (cart_add) ve sepet kullanılabilirse widget doğrudan ekler; değilse onay kartı.
@@ -291,9 +303,18 @@ function WidgetChat({ config, initialSession }: Props) {
     setFavoritesVersion((version) => version + 1);
   }
 
+  // Gece işi S: sepet kilitliyken sepeti değiştiren her düğme bu notu ekler (sepet isteği yok).
+  function showCartLocked() {
+    setMessages((prev) => [...prev, { id: newMessageId(), role: 'assistant', content: CART_LOCKED_TEXT }]);
+  }
+
   // "Geri al": sadece eklenen adet (karar 6). Hata mesajı döner (yoksa null).
   async function undoCartAdd(state: CartAddState): Promise<string | null> {
     if (!cart) return 'Sepet bu sayfada kullanılamıyor.';
+    if (flows.cartLocked) {
+      showCartLocked();
+      return null;
+    }
 
     try {
       const result = await cart.undoAdd({ productId: state.externalId, variantId: state.variantId, quantity: state.quantity });
@@ -404,6 +425,7 @@ function WidgetChat({ config, initialSession }: Props) {
                         }
                         onCartChanged={bumpCart}
                         onFocus={(productId, selection) => setFocus({ productId, options: selection })}
+                        onLocked={flows.cartLocked ? showCartLocked : null}
                         favorite={
                           favorites && p.external_id
                             ? { active: favoriteIds.has(p.external_id), onToggle: () => void toggleFavorite(p) }
@@ -422,11 +444,19 @@ function WidgetChat({ config, initialSession }: Props) {
                       onChanged={bumpCart}
                       onCheckout={flows.startCheckout}
                       onLoaded={(contents) => rememberCartSummary(m.id, contents)}
+                      paymentLock={flows.cartLocked ? { onBackToSummary: flows.backToSummary } : null}
                     />
                   ) : (
                     <CartLink url={cart?.cartUrl() ?? null} />
                   ))}
                 {m.flow && flows.render(m)}
+                {m.role === 'assistant' && m.content === CART_LOCKED_TEXT && flows.cartLocked && (
+                  <div className="tc-flow-actions">
+                    <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={flows.backToSummary}>
+                      {BACK_TO_SUMMARY}
+                    </button>
+                  </div>
+                )}
                 {m.link && (
                   <div className="tc-flow-actions">
                     <a className="tc-cart-link" href={m.link.url}>

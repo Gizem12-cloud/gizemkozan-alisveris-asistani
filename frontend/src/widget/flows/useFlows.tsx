@@ -85,6 +85,9 @@ export type Flows = {
   command: (text: string, wantSpeech: boolean) => Promise<CommandReply | null>;
   // Açık sipariş kartının adım tarifi yüklenince (sesli mod okur); kart yoksa null.
   describeCard: () => Promise<string | null>;
+  // Gece işi S: sepet kilitli mi (açık sipariş akışında ödeme seçildi, kart Özet'te değil) ve [Özet'e dön].
+  cartLocked: boolean;
+  backToSummary: () => void;
   reset: () => void;
 };
 
@@ -166,14 +169,14 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
     append({ role: 'assistant', content: REGISTER_TEXT, flow: { type: 'register', ...(then ? { then } : {}) } });
   }
 
-  function startCheckout(step?: CheckoutStep, adapterPlatform: string | null = platform) {
+  function startCheckout(step?: CheckoutStep, adapterPlatform: string | null = platform, cartLocked = false) {
     const adapter = checkoutAdapterFor(adapterPlatform);
     if (!adapter) {
       append({ role: 'assistant', content: CHECKOUT_UNAVAILABLE });
       return;
     }
     // Ödeme sayfasında kart açılmaz: siparişi sayfanın kendisi tamamlar.
-    append(adapter.isOrderPage() ? { role: 'assistant', content: ON_ORDER_PAGE_TEXT } : checkoutMessage(step));
+    append(adapter.isOrderPage() ? { role: 'assistant', content: ON_ORDER_PAGE_TEXT } : checkoutMessage(step, cartLocked));
   }
 
   function closeForm(id: string) {
@@ -294,6 +297,8 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
             onOrdered={(result) => orderedCheckout(id, result)}
             onCartChanged={onCartChanged}
             cart={cart}
+            cartLocked={flow.cartLocked === true}
+            onCartLock={(locked) => updateFlow(id, { cartLocked: locked })}
             onEmptied={() => emptiedCheckout(id)}
             onFormOpen={setCheckoutFormOpen}
             onCommands={(commands) => {
@@ -322,7 +327,7 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
               className="tc-flow-button"
               onClick={() => {
                 updateFlow(id, { done: true });
-                startCheckout(resumeStep(flow.step));
+                startCheckout(resumeStep(flow.step), platform, flow.cartLocked === true);
               }}
             >
               Devam et
@@ -410,7 +415,7 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
       }
 
       if (before?.type === 'checkout' && !before.done) {
-        append({ role: 'assistant', content: RESUME_TEXT, flow: { type: 'resume', step: before.step ?? 'summary' } });
+        append({ role: 'assistant', content: RESUME_TEXT, flow: { type: 'resume', step: before.step ?? 'summary', ...(before.cartLocked ? { cartLocked: true } : {}) } });
       }
     },
     startCheckout: () => startCheckout(),
@@ -437,7 +442,7 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
         if (flow.type === 'resume') {
           if (parsed?.type === 'continue' || parsed?.type === 'yes') {
             updateFlow(id, { done: true });
-            startCheckout(resumeStep(flow.step));
+            startCheckout(resumeStep(flow.step), platform, flow.cartLocked === true);
             const after = wantSpeech ? await waitFor(describe) : null;
             return { reply: null, speech: ['Siparişe devam ediyoruz.', after].filter(Boolean).join(' ') };
           }
@@ -466,7 +471,8 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
         if (openCheckout && id) {
           updateFlow(id, { done: true });
           const step = openCheckout.type === 'checkout' ? (openCheckout.step ?? 'summary') : openCheckout.step;
-          append({ role: 'assistant', content: reply }, { role: 'assistant', content: RESUME_TEXT, flow: { type: 'resume', step } });
+          const carried = openCheckout.cartLocked ? { cartLocked: true } : {};
+          append({ role: 'assistant', content: reply }, { role: 'assistant', content: RESUME_TEXT, flow: { type: 'resume', step, ...carried } });
           return { reply: null, speech: `${reply} ${RESUME_TEXT}` };
         }
         append({ role: 'assistant', content: reply });
@@ -495,6 +501,25 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
       return null;
     },
     describeCard: () => waitFor(() => cardCommands.current?.describe() ?? null),
+    cartLocked:
+      active?.flow !== undefined &&
+      (active.flow.type === 'checkout' || active.flow.type === 'resume') &&
+      !active.flow.done &&
+      active.flow.cartLocked === true,
+    backToSummary() {
+      const flow = active?.flow;
+      const id = active?.id;
+      if (!flow || !id || flow.done) return;
+      if (flow.type === 'checkout' && cardCommands.current) {
+        cardCommands.current.toSummary();
+        return;
+      }
+      // "Siparişe devam edelim mi?" açıkken: kart Özet'ten yeniden açılır (kilitsiz).
+      if (flow.type === 'resume') {
+        updateFlow(id, { done: true });
+        startCheckout('summary');
+      }
+    },
     reset() {
       welcomeRequested.current = false;
     },
@@ -530,8 +555,8 @@ function memberWelcome(products: NonNullable<WidgetMessage['products']>): Omit<W
   };
 }
 
-function checkoutMessage(step?: CheckoutStep): Omit<WidgetMessage, 'id'> {
-  return { role: 'assistant', content: CHECKOUT_TEXT, flow: { type: 'checkout', ...(step ? { step } : {}) } };
+function checkoutMessage(step?: CheckoutStep, cartLocked = false): Omit<WidgetMessage, 'id'> {
+  return { role: 'assistant', content: CHECKOUT_TEXT, flow: { type: 'checkout', ...(step ? { step } : {}), ...(cartLocked && step !== 'summary' ? { cartLocked: true } : {}) } };
 }
 
 // Etkin akış: en son akış kartı (önceki kartlar kapanır).

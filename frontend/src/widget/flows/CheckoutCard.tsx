@@ -59,6 +59,8 @@ export type CommandReply = { reply: string | null; speech?: string };
 export type CardCommands = {
   handle(text: string): Promise<CommandReply | null>;
   describe(): string | null;
+  // Gece işi S: [Özet'e dön] — art arda Geri'ye basmakla aynı sonuç (Özet; adres, telefon, kargo, ödeme yeniden sorulur).
+  toSummary(): void;
 };
 
 type Props = {
@@ -86,6 +88,10 @@ type Props = {
   cart?: CartAdapter | null;
   // Özet adımında yapılan değişiklikle sepet boşaldı: kart kapanır, "Sepetin boşaldı." (useFlows).
   onEmptied?: () => void;
+  // Gece işi S (Gizem, 2026-12-01): ödeme yöntemi seçildikten sonra, kart Özet'e dönene kadar sepet kilitli. cartLocked:
+  // oturumdan gelen değer (yenileme); onCartLock: değişince (useFlows FlowRef'e yazar).
+  cartLocked?: boolean;
+  onCartLock?: (locked: boolean) => void;
 };
 
 // Adres formu: yeni adres ya da kayıtlı adresi düzenleme.
@@ -107,6 +113,8 @@ export function CheckoutCard({
   onOrdered,
   cart = null,
   onEmptied,
+  cartLocked = false,
+  onCartLock,
 }: Props) {
   const capabilities = checkout.capabilities();
   // Seçimler hafızada tutulmadığı için oturumdan geri gelen kart adres sonrası adımlardan başlamaz.
@@ -149,6 +157,13 @@ export function CheckoutCard({
   const [autoShipping, setAutoShipping] = useState(false);
   const autoTried = useRef<ChoiceList | null>(null);
   const loggedIn = account ? account.session().loggedIn : true;
+  // Sepet kilidi: ödeme seçilince açılır, Özet'e dönünce kalkar (yenilemede FlowRef'ten gelir).
+  const locked = useRef(cartLocked && resumeStep(startStep) !== 'summary');
+  function setLocked(next: boolean) {
+    if (locked.current === next) return;
+    locked.current = next;
+    onCartLock?.(next);
+  }
   // Bağlanamayan adreste kargo / ödeme adımları yok.
   const effective = bound ? capabilities : { ...capabilities, shipping: false, payment: false };
   const hasPhone = maskPhone(address?.phone ?? null) !== null;
@@ -253,8 +268,14 @@ export function CheckoutCard({
   const pendingStep = useRef<CheckoutStep | null>(null);
   const chooseShippingRef = useRef<(choice: Choice, auto?: boolean) => Promise<void>>(async () => undefined);
   const describeRef = useRef<CardCommands['describe']>(() => null);
+  // Oturumdan kilitli gelen kart Özet'ten başlıyorsa kilit kalkar.
   useEffect(() => {
-    onCommands?.({ handle: (text) => handleRef.current(text), describe: () => describeRef.current() });
+    if (cartLocked && !locked.current) onCartLock?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toSummaryRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    onCommands?.({ handle: (text) => handleRef.current(text), describe: () => describeRef.current(), toSummary: () => toSummaryRef.current() });
     return () => onCommands?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -288,6 +309,8 @@ export function CheckoutCard({
     // 2026-12-01: geriye gidilince (Geri butonu dahil) saklı söz silinir — müşteri adımı yeniden cevaplıyor; eski söz
     // sonraki adımlarda kendiliğinden uygulanmasın.
     if (CHECKOUT_STEPS.indexOf(next) < CHECKOUT_STEPS.indexOf(step)) queued.current = null;
+    // Gece işi S: Özet'e dönünce sepet düzenlemesi yeniden açılır (ödeme ileride yeniden sorulur: adres seçimi sıfırlar).
+    if (next === 'summary') setLocked(false);
     // Kargo / ödeme seçenekleri, mağazanın özeti ve sözleşmeler her adımda taze okunur; onay kutusu işaretsiz başlar.
     if (next === 'shipping' || next === 'payment') setOptions(undefined);
     if (next === 'finish') {
@@ -371,6 +394,16 @@ export function CheckoutCard({
   advanceRef.current = advance;
   // eslint-disable-next-line react-hooks/refs
   chooseShippingRef.current = chooseShipping;
+  // eslint-disable-next-line react-hooks/refs
+  toSummaryRef.current = toSummary;
+
+  // [Özet'e dön]: art arda Geri ile aynı yer — Özet adımı (formlar kapanır, saklı söz silinir).
+  function toSummary() {
+    queued.current = null;
+    setAddressForm(null);
+    if (step !== 'summary') go('summary');
+    else setLocked(false);
+  }
 
   if (!loggedIn) {
     return card(
@@ -510,6 +543,7 @@ export function CheckoutCard({
     }
     setPayment(choice);
     setPaymentOption(option);
+    setLocked(true);
     go(nextStep('payment', effective, hasPhone));
   }
 

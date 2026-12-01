@@ -3,6 +3,7 @@ import { cardInitial, productImage } from './cardMedia';
 import { cartSummaryText } from './cart/summaryText';
 import type { CartAdapter, CartChangeResult, CartContents, CartLine } from './cart/types';
 import { formatPrice } from './format';
+import { BACK_TO_SUMMARY, CART_LOCKED_TEXT } from './flows/texts';
 import type { CartAddState } from './types';
 
 export const NOT_CHANGED = 'Sepet güncellenemedi, birazdan tekrar dener misin?';
@@ -109,11 +110,14 @@ export function CartListView({
   onChanged,
   onCheckout,
   onLoaded,
+  paymentLock = null,
 }: {
   cart: CartAdapter;
   version: number;
   onChanged: () => void;
   onCheckout?: () => void;
+  // Gece işi S: sipariş akışında ödeme seçildi — liste salt okunur, not + [Özet'e dön] (mağazaya sepet isteği gitmez).
+  paymentLock?: { onBackToSummary: () => void } | null;
   // Liste okununca (mesaja kısa özet yazılır: liste kapanınca "Sepetin: 4 ürün · 2.448,70 TL").
   onLoaded?: (contents: CartContents) => void;
 }) {
@@ -186,7 +190,8 @@ export function CartListView({
     );
   }
 
-  const { lines, locked } = state.contents;
+  const { lines } = state.contents;
+  const locked = state.contents.locked === true || paymentLock !== null;
 
   return (
     <div className="tc-cart-list" aria-busy={busy}>
@@ -195,7 +200,7 @@ export function CartListView({
         {cartSummaryText(state.contents)}
       </div>
       {error && <div className="tc-cart-result tc-cart-error" role="alert">{error}</div>}
-      {locked && <div className="tc-cart-list-note">Ödeme adımındasın; sepeti değiştirmek için sitenin sepet sayfasına dönebilirsin.</div>}
+      {state.contents.locked === true && <div className="tc-cart-list-note">Ödeme adımındasın; sepeti değiştirmek için sitenin sepet sayfasına dönebilirsin.</div>}
       {lines.length > 0 && (
         <ul className="tc-cart-lines">
           {lines.map((line) => (
@@ -213,6 +218,16 @@ export function CartListView({
       <div className="tc-cart-list-footer">
         {cartUrl && <a className="tc-cart-link" href={cartUrl}>Sepete git</a>}
       </div>
+      {paymentLock && state.contents.locked !== true && (
+        <>
+          <div className="tc-cart-list-note">{CART_LOCKED_TEXT}</div>
+          <div className="tc-flow-actions">
+            <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={paymentLock.onBackToSummary}>
+              {BACK_TO_SUMMARY}
+            </button>
+          </div>
+        </>
+      )}
       {onCheckout && lines.length > 0 && !locked && (
         <div className="tc-flow-actions">
           <button type="button" className="tc-flow-button" onClick={onCheckout} disabled={busy}>
