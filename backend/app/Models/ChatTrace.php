@@ -15,12 +15,12 @@ class ChatTrace extends Model
 
     protected $fillable = [
         'store_id', 'conversation_id', 'model', 'purpose', 'input_summary', 'prompt_chars', 'estimated_prompt_tokens',
-        'prompt_tokens', 'output_tokens', 'duration_ms', 'attempts', 'outcome', 'error', 'tool_calls', 'skills',
+        'prompt_tokens', 'output_tokens', 'duration_ms', 'attempts', 'outcome', 'error', 'tool_calls', 'skills', 'guards',
     ];
 
     protected function casts(): array
     {
-        return ['tool_calls' => 'array', 'skills' => 'array'];
+        return ['tool_calls' => 'array', 'skills' => 'array', 'guards' => 'array'];
     }
 
     protected function storeIdFromParent(): ?int

@@ -34,8 +34,13 @@ class RouterCharacterizationTest extends TestCase
 
     private const PLAIN_ORIGIN = 'https://karakter-b.test';
 
-    // Kasıtlı farklar: senaryo adı → aşama. (7a-1'de boş.)
-    public const ALLOWED_DIFFERENCES = [];
+    // Kasıtlı farklar: senaryo adı → aşama.
+    public const ALLOWED_DIFFERENCES = [
+        // 8c: bilinmeyen araç çalıştırılmaz, "Bilinmeyen tool: X" gösterilmez → araç çağrısız sabit metin + guard.
+        'model-bilinmeyen' => '8c',
+        // 8c: metin olarak gelen sayı zorlanır → aynı cevap, izde guards = tool_args_coerced.
+        'model-metin-arguman' => '8c',
+    ];
 
     private Store $pages;
 

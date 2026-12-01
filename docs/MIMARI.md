@@ -640,3 +640,7 @@ filtreler ham mesajdan) → `IntentRouter::route` (adım zinciri; cevap `ChatRes
 `WidgetOutputStage::finish` (renk ön seçimi, start_checkout, actions / platform / features). 8c model adımına
 (`IntentRouter::toolLoop`), 8a Girdi'ye ve RAG adımına takılır.
 
+### 14.7 Araç çağrısı doğrulaması (8c)
+IntentRouter model adımı: ModelGateway cevabı → `ToolCallValidator` (tüm araç tanımları) → şema hatasında bir kez daha
+model (hata notuyla) → geçerli çağrılar `toolLoop`'ta (browserAction / execute) → guard adları `chat_traces.guards`'a.
+

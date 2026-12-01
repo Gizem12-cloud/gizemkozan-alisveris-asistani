@@ -5,9 +5,11 @@ namespace App\Chat;
 use App\AI\ModelGateway;
 use App\AI\ModelRequest;
 use App\AI\ModelUnavailable;
+use App\AI\ToolCallValidator;
 use App\AI\Skills\SkillRegistry;
 use App\Chat\Pipeline\InputStage;
 use App\Models\ChatConversation;
+use App\Models\ChatTrace;
 use App\Profile\ProfileHints;
 use App\Services\ChatTools;
 use App\Services\CheckoutIntent;
@@ -369,10 +371,26 @@ class IntentRouter
         // Mimari revizyon 2: model çağrısı ModelGateway'den (zaman aşımı, tekrar deneme, token bütçesi, chat_traces).
         try {
             $modelReply = $t->model->chat(new ModelRequest($messages, $definitions, $conversation->id, skills: $skills->names()));
+            // Gece işi 8c: araç çağrıları o turda açılan araçların şemasına göre denetlenir; şema hatasında model bir kez
+            // yeniden çağrılır (aynı mesajlar + kısa hata notu).
+            // Denetim tüm araç tanımlarına göre: "o turda açılmamış araç" kuralı uygulanmadı (WidgetChatTest'in bir
+            // beklentisini değiştirirdi — rapor); bilinmeyen ad reddedilir.
+            $toolCalls = $this->checkedToolCalls($t, $modelReply->toolCalls, $tools->definitions());
+            if ($toolCalls === null) {
+                $t->guards[] = 'tool_retry';
+                $retry = $t->model->chat(new ModelRequest([...$messages, ['role' => 'system', 'content' => self::SCHEMA_NOTE]], $definitions,
+                    $conversation->id, skills: $skills->names()));
+                $toolCalls = $this->checkedToolCalls($t, $retry->toolCalls, $tools->definitions());
+                if ($toolCalls === null) {
+                    $t->guards[] = 'tool_args_invalid';
+                    $toolCalls = [];
+                }
+            }
         } catch (ModelUnavailable $e) {
             Log::warning('Model isteği başarısız oldu ('.$e->outcome.'): '.$e->getMessage(), [
                 'conversation_id' => $conversation->id,
             ]);
+            $this->recordGuards($t);
 
             return response()->json([
                 'conversation_id' => $conversation->id,
@@ -381,7 +399,50 @@ class IntentRouter
             ]);
         }
 
-        return $this->toolLoop($t, $modelReply->toolCalls, $allowedProductIds);
+        $response = $this->toolLoop($t, $toolCalls, $allowedProductIds);
+        $this->recordGuards($t);
+
+        return $response;
+    }
+
+    // 8c: şema hatası notu (modele; müşteriye gösterilmez).
+    private const SCHEMA_NOTE = 'Önceki araç çağrının argümanları aracın şemasına uymuyor. Zorunlu alanları doğru tipte vererek aracı yeniden çağır.';
+
+    // Bilinmeyen araç atılır (tool_not_allowed:<ad>; müşteriye "Bilinmeyen tool" yazılmaz), argümanlar zorlanır
+    // (tool_args_coerced). null = şema hatası.
+    /** @return list<array{name: string, arguments: array}>|null */
+    private function checkedToolCalls(RouterTurn $t, array $toolCalls, array $definitions): ?array
+    {
+        $validator = app(ToolCallValidator::class);
+        $checked = [];
+        foreach ($toolCalls as $call) {
+            $result = $validator->validate($call, $definitions);
+            if ($result['status'] === 'not_allowed') {
+                $t->guards[] = 'tool_not_allowed:'.(string) ($call['name'] ?? '');
+
+                continue;
+            }
+            if ($result['status'] === 'invalid') {
+                return null;
+            }
+            if ($result['coerced']) {
+                $t->guards[] = 'tool_args_coerced';
+            }
+            $checked[] = ['name' => $call['name'], 'arguments' => $result['arguments']];
+        }
+
+        return $checked;
+    }
+
+    // 8c / 8a: guard adları bu sohbetin son izine (chat_traces.guards) yazılır; iz yoksa yazılmaz.
+    private function recordGuards(RouterTurn $t): void
+    {
+        $guards = array_values(array_unique($t->guards));
+        if ($guards === []) {
+            return;
+        }
+        $trace = ChatTrace::acrossStores()->where('conversation_id', $t->conversation->id)->orderByDesc('id')->first();
+        $trace?->update(['guards' => array_values(array_unique([...($trace->guards ?? []), ...$guards]))]);
     }
 
     // Araç döngüsü (8c bu adıma takılır).

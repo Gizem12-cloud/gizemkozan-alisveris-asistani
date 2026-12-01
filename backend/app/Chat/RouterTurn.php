@@ -26,6 +26,9 @@ final class RouterTurn
 
     public bool $hasSignalThisTurn = false;
 
+    /** Gece işi 8c / 8a: bu turun guard adları (chat_traces.guards; yalnız adlar). */
+    public array $guards = [];
+
     public function __construct(
         public readonly ChatConversation $conversation,
         public readonly string $message,

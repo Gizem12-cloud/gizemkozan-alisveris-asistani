@@ -1306,3 +1306,7 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 
 - `InputStage`, `WidgetOutputStage`, `MessagePipeline`; widget ucu intent yolunda hattan geçer. İlk denemede tekrar koruması ayrı responder örneği yüzünden çalışmadı (RepeatNoResultTest yakaladı); koruma `route()` başına taşındı, fark testine senaryo eklendi. PHPUnit 618/618 iki yolla, fark 0.
 
+### Gece işi — 8c: araç çağrısı şema doğrulaması
+
+- `ToolCallValidator`, `chat_traces.guards`, tek seferlik yeniden deneme. "Açılmamış araç" kuralı WidgetChatTest beklentisiyle çeliştiği için uygulanmadı. `ToolCallValidationTest` (6). PHPUnit 624/624 iki yolla.
+

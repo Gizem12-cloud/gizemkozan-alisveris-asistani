@@ -742,6 +742,14 @@ Bu iş için testleri Claude yazdı (Gizem onayı; CLAUDE.md'deki tests/ kuralı
   (`ChatResponder::respond`, adımların içinden) → `WidgetOutputStage`. ChatController::widget intent'te hattı çağırır;
   eski yol (`handleMessage` → legacy) aynen. Tekrar koruması `IntentRouter::route` başında kurulur (aynı responder örneği).
 
+### 8c — araç çağrısı şema doğrulaması (dar, kısmi)
+- `ToolCallValidator` (yalnız intent yolu): bilinmeyen araç → çalıştırılmaz, araç çağrısız sabit metin, guard
+  `tool_not_allowed:<ad>` ("Bilinmeyen tool" müşteriye gösterilmez); argümanlar şemaya göre zorlanır, şemada olmayan anahtar
+  atılır (`tool_args_coerced`); zorunlu alan eksik / tip zorlanamıyor → model bir kez daha (`tool_retry`), yine geçersizse
+  araç çalışmaz (`tool_args_invalid`). browserAction denetimleri aynen. Guard adları sohbetin son izine (`chat_traces.guards`).
+- **Uygulanmayan:** "SkillSelection'ın o turda açmadığı araç reddedilir" — `WidgetChatTest`'teki bir beklentiyi değiştirir
+  (aynı turda search_products + add_to_cart, sepet skill'i açılmamışken). Doğrulama bu yüzden tüm tanımlara göre.
+
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 
 ```
