@@ -1269,3 +1269,10 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 - Geliştirme seti worktree'deki 115 cümleye çıkarıldı (88'in hepsi içinde; eski dosya `gece-yedek/gelistirme-88.json`).
 - TABAN: PHPUnit 598/598, Vitest 445/445, geliştirme YANLIŞ 2 · 110/115 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 1,73 sn (5 ortancanın toplamı).
 
+### Gece işi — T: koruma testleri (kod değişmedi)
+
+- `frontend/tests/widget/protectedBehaviors.test.tsx` (7): T1 kart kapalıyken (Vazgeç sonrası) sepet listesinde − / + / × ve [Siparişi tamamla]; kart Özet'teyken Özet'in − / + / ×'i. T2 sesli okumada adres adımı / adres listesi yalnız başlık + ilçe / il, telefon yalnız son 2 hane. T3 ses yolundan giden mesaj yazılanla aynı gövde alanları, credentials omit, oturum kaydı maskeli. T4 "birinci adres, evet, aras kargo, kapıda nakit" yazıyla ve sesle aynı son adım; "havale ya da kapıda" ödeme seçmez.
+- `backend/tests/Feature/WidgetPersonalDataBranchesTest.php` (5): ürün araması, sepet sorusu, sipariş niyeti, RAG, model yolu — kayıt, model istekleri, chat_traces ve context'te ham e-posta / telefon / T.C. / kart yok.
+- `backend/tests/Feature/NoResultRepliesTest.php` (3): ürün bulunamadı, ad bulunamadı, kataloğumda yok cevapları `StoreAnalytics::NO_RESULT_REPLIES` başlangıçlarından biriyle başlar.
+- Hepsi bugünkü kodda yeşil (hata bulgusu yok). PHPUnit 606/606, Vitest 452/452; eval ve hız TABAN'da.
+
