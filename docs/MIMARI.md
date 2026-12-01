@@ -615,3 +615,11 @@ kilidi şuralara verir: `CartListView.paymentLock` (salt okunur + not + [Özet'e
 `undoCartAdd`, `runLocalCommand(cartLocked)`, cevaptaki `cart_add` / `add_to_cart` (çalıştırılmaz). Backend'e kart durumu
 gitmez; kilit mağazaya hiçbir istek atmadan widget içinde uygulanır.
 
+### 14.3 Sipariş kartının yazılı / sesli komutları (7b, 7d)
+Kart açıkken mesajın yolu: `WidgetChat.handleSend` → `runLocalCommand` → `useFlows.command` → `CheckoutCard.handleCommand`
+(`parseCardCommand`: önce olduğu gibi, sonra yazım toleransıyla) → adım cevabı (`answerStep`: B1 sıra sözü, ad / ilçe / il,
+B2 eşitlik sorusu) → B3 (Adres / Telefon: soru değilse widget içinde eşleşir; `storeAs` ile oturuma yer tutucu) → kart
+komutu değilse diğer yerel komutlar → değilse backend. Kart komutu işlediyse (`fromCard`) kart mesajı kullanıcı
+balonunun altına taşınır (A9). Sesli modda cevap metni `shortenSpeech`'ten geçer (C2); konuşma döngüsü gönderimden önce
+söz kesme yankısını ve seçenek listesi yankısını atar (C1).
+

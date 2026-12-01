@@ -136,3 +136,28 @@ export function referenceAround(sentences: string[], current: number): string {
   if (current < 0 || current >= sentences.length) return sentences.join(' ');
   return sentences.slice(Math.max(0, current - 1), current + 2).join(' ');
 }
+
+// --- Gece işi C1 (2026-12-01): botun kendi sözü mesaja karışmasın ---
+//
+// Botun okuduğu cevaptaki numaralı seçenekler ("Ödeme yöntemleri: 1) Havale / EFT, … 2) Kapıda ödeme, …").
+export function enumeratedItems(spoken: string): string[] {
+  const items: string[] = [];
+  // Seçenek bir sonraki "N)"e, cümle sonuna ya da metnin sonuna kadar ("1.099" gibi sayılardaki nokta bölmez).
+  const pattern = /(?:^|\s)\d{1,2}\)\s*(.+?)(?=\s\d{1,2}\)|[.](?:\s|$)|$)/gu;
+  for (const match of spoken.matchAll(pattern)) items.push(match[1].trim());
+  return items;
+}
+
+// Seçenek sıralayan cümlenin yankısı: duyulanın çoğu (%75) okunan metinde VE en az iki farklı seçeneğin adı geçiyor.
+// Müşterinin tek seçeneği söylemesi ("kapıda ödeme nakit", "aras") yankı değildir.
+export function isListEcho(heard: string, spoken: string): boolean {
+  const items = enumeratedItems(spoken);
+  if (items.length < 2 || !isEcho(heard, spoken)) return false;
+  const heardWords = words(heard);
+  const named = items.filter((item) => {
+    const own = words(item.split(',')[0]).filter((word) => word.length >= 3 && !items.some((other) => other !== item && words(other.split(',')[0]).includes(word)));
+    return own.some((word) => heardWords.some((h) => h === word || (h.length >= 3 && (h.startsWith(word) || word.startsWith(h)))));
+  });
+  return named.length >= 2;
+}
+

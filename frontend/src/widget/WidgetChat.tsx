@@ -18,7 +18,7 @@ import { saveSession, type StoredSession } from './storage';
 import type { CartAdapter, AddToCartResult, CartContents } from './cart/types';
 import type { CartAddState, CartRequest, ProductCard as ProductCardType, WidgetAction, WidgetChatResponse, WidgetMessage } from './types';
 import { cartSnapshot, cartSnapshotText, cartSummaryText } from './cart/summaryText';
-import { spokenReply } from './voice/spokenReply';
+import { shortenSpeech, spokenReply } from './voice/spokenReply';
 import { useVoice } from './voice/useVoice';
 import { MicButton, SpeakerButton, VoiceBar, VoiceNotes, VoiceStartButton } from './voice/VoiceControls';
 import type { Selection } from './cart/selection';
@@ -81,7 +81,7 @@ function WidgetChat({ config, initialSession }: Props) {
     send: async (text) => {
       const sent = await handleSend(text);
       if (!sent) return null;
-      return sent.speech !== undefined ? await sent.speech : spokenReply(sent.message, sent.cart);
+      return shortenSpeech(sent.speech !== undefined ? await sent.speech : await spokenReply(sent.message, sent.cart));
     },
     onDictation: (text) => {
       dictatedRef.current = true;

@@ -1,4 +1,4 @@
-import { bargeIn, dropWords, referenceAround, splitSentences, words } from './text';
+import { bargeIn, dropWords, isEcho, isListEcho, referenceAround, splitSentences, words } from './text';
 import { errorText, VOICE_TEXT } from './texts';
 import type { Listening, SpeechToText, SpeechToTextError, TextToSpeech } from './types';
 
@@ -74,6 +74,8 @@ export function createVoiceConversation(options: ConversationOptions): VoiceConv
   let micOpenedAt = 0;
   let failures = 0;
   let spokenSentences: string[] = [];
+  // Gece işi C1: botun son okuduğu cevabın tamamı (okuma bitse de bir sonraki cevaba kadar tutulur).
+  let lastSpoken = '';
   // Okunmakta olan cümlenin sırası (TTS onSentence); bilinmiyorsa -1 (bütün metne bakılır).
   let currentSentence = -1;
   // Söz kesildiyse bu dinlemenin başındaki yankı kelimeleri (gönderilecek metinden atılır).
@@ -190,6 +192,13 @@ export function createVoiceConversation(options: ConversationOptions): VoiceConv
       listenFresh();
       return;
     }
+    // C1 (2): söz kesmeden gelen mesajın kelimelerinin %75'i ya da fazlası botun son okuduğu cevabın tamamında geçiyorsa
+    // bu botun kendi sesidir — gönderilmez. (3): botun seçenek sıralayan cümlesinin yankısı (iki ya da daha çok seçenek
+    // adı, çoğu okunan metinde) hiçbir zaman mesaj olarak gitmez.
+    if ((interrupted && isEcho(text, lastSpoken)) || isListEcho(text, lastSpoken)) {
+      listenFresh();
+      return;
+    }
     void submit(text);
   }
 
@@ -262,6 +271,7 @@ export function createVoiceConversation(options: ConversationOptions): VoiceConv
   function speakThenListen(text: string) {
     const mine = ++speakToken;
     spokenSentences = splitSentences(text);
+    lastSpoken = text;
     currentSentence = -1;
     dropCount = 0;
     interrupted = false;

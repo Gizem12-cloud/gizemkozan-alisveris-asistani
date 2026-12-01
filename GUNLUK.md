@@ -1281,3 +1281,9 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 - Değişen: `flows/types.ts` (FlowRef.cartLocked + parseFlowRef), `flows/CheckoutCard.tsx` (kilit ref'i, `toSummary`, `CardCommands.toSummary`), `flows/useFlows.tsx` (`cartLocked`, `backToSummary`, kilidin resume'a ve yeni karta taşınması), `flows/texts.ts` (metinler), `WidgetChat.tsx` (bloklanan sepete ekleme cevabı, not + [Özet'e dön], kart / Geri al / liste bağlantıları), `CartViews.tsx` (`paymentLock`), `ProductCardView.tsx` (`onLocked`), `localCommands.ts` (`cartLocked`).
 - Test: `frontend/tests/widget/cartLock.test.tsx` (7). Vitest 452 → 459/459, lint ve tsc temiz, widget build 397,6 kB.
 
+### Gece işi — 7b ve 7d (yalnız widget)
+
+- 7b: B1 (`addressOrdinalIn`), B2 (Özet'ten il / ilçe / başlıkla adres adımı, "Hangi adres…"), B3 (Adres / Telefon adımında widget içi eşleşme, `storeAs`), B4 (ödeme sayfasında salt okunur liste), B5 (ödeme sayfasında tek mesaj), A4 (kod değişmedi, test), A8 (karttan eklemede Geri al satırı), A9 (kart balonun altına), yazım toleransı (`parseCardCommand`). Testler: b1AddressOrdinal (7), b2AddressByPlace (5), b3StepCapture (11), b4OrderPageList (2), b5OrderPageSingleMessage (2), a4CartListLive (2), a8CardAddLine (2), a9BubbleOrder (2), cardTypoTolerance (5).
+- 7d: C1 kısmi (`isListEcho`, söz kesme yankısı süzgeci; (1) ve (4) test beklentisi yüzünden yapılmadı), C2 (`shortenSpeech`), C3 elle kontrol. Testler: voiceEchoFilter (7), voiceSpeechLength (3).
+- Ölçüm (S + 7b + 7d sonunda): PHPUnit 606/606, Vitest 507/507, lint / tsc temiz, geliştirme 110/115 · YANLIŞ 2 · 3, sınav 29/34 · YANLIŞ 1 · 4, hız 1,75 sn; widget build 405,5 kB.
+

@@ -674,6 +674,40 @@ Bu iş için testleri Claude yazdı (Gizem onayı; CLAUDE.md'deki tests/ kuralı
   satırındaki Geri al not ekler. [Özet'e dön] notun altında yalnız kilit sürerken görünür (mesaj alanı eklenmedi; metin eşleşmesi).
 - Metinler `flows/texts.ts` (`CART_LOCKED_TEXT`, `BACK_TO_SUMMARY`).
 
+### 7b — sipariş kartı ve sohbet düzeltmeleri (yalnız widget)
+- **B1:** `addressOrdinalIn` ("1 adres", "2 numaralı adres", "bir numara"; "bir adres daha ekle" sıra değil) yalnız adres
+  adımında ve Özet'ten ileri sarmada; `ordinalIn` değişmedi.
+- **B2:** Özet'te soru olmayan serbest metinde mağazanın adres listesi bir kez okunur (T-Soft: address/get-list, GET);
+  il / ilçe / başlık sözü uyarsa adres adımına taşınır. Adres adımında eşit uyan birden çok adres → "Hangi adres: „Ev”
+  (Aladağ / Adana) mı, „Test” (Esenler / İstanbul) mu?" + yalnız uyanların butonları + [Başka adres].
+- **B3:** Adres / Telefon adımında kartın komutu ve soru olmayan metin backend'e gitmez. Soru = "?" ile biter, soru eki
+  (mı/mi/mu/mü + çekimleri) ya da soru sözcüğü (`isQuestion`). Adres: il, ilçe ve kısaltılmış açık adres satırı
+  (sokak / cadde / no gibi genel sözler atılır) → tek uyan: onay [Evet] [Başka adres]; çok: B2 sorusu; yok: "Bu adresi
+  kayıtlı adreslerinde bulamadım." Telefon: kalıp → "Bu numarayı mı kullanalım?" → Evet: "başka numara" formu numarayla
+  dolu; değilse "Bunu numara olarak anlayamadım.". Yakalanan mesaj ekranda kalır, oturum kaydına `storeAs`
+  ("[adres bilgisi]" / "[telefon]") yazılır; numara yalnız bileşenin hafızasında. **İstisna (ek karar):** içinde "sepet"
+  geçen metin ("sepeti göster") B3'e takılmaz — S'nin kilitli liste davranışı bunu gerektirdi. **Çelişki notu:** promptun
+  B3 test listesindeki "Esenler İstanbul → onay" B2'nin "ilçe adı doğrudan seçer" kuralıyla çelişiyordu; B2 uygulandı
+  (ilçe / il / başlık doğrudan seçer), onay açık adres satırı eşleşmesinde.
+- **B4:** ödeme sayfasında (`isOrderPage`) sepet listesi her zaman salt okunur + kilitli sepet notu.
+- **B5:** ödeme sayfasında start_checkout → cevap balonu "Zaten ödeme sayfasındasın…" olur (backend metni gösterilmez,
+  okunmaz). CheckoutIntent.php değişmedi.
+- **A4:** kod değişmedi; bugünkü kod beklentiyi sağlıyor (test eklendi). Demo'daki özet balonu, arkasından sipariş
+  kartı açılan listenin kapanması (korunan davranış).
+- **A8:** karttan başarılı eklemede `CartAddLine` (Geri al yalnız eklenen adet; olay adaptörün add'inde bir kez).
+- **A9:** komutu açık kart işlediyse (`CommandReply.fromCard`) kart mesajı kullanıcı balonunun altına taşınır.
+- **Yazım toleransı:** `parseCardCommand` yalnız CheckoutCard'da; `CARD_WORDS` (devam, edelim, vazgeç, vazgeçtim,
+  hayır, tamamla, siparişi, siparişimi, sonraki, ilerle, önceki, adreslerim, iptal); kural CheckoutIntent::corrected ile
+  aynı; seçilebilen adres / kargo / ödeme adlarının kelimeleri düzeltilmez.
+
+### 7d — ses (yalnız widget)
+- **C1 kısmi:** söz kesmeden gelen mesaj %75+ botun son cevabında geçiyorsa gönderilmez; numaralı seçenek listesinin
+  yankısı (iki+ seçenek adı) hiç gönderilmez (`isListEcho`). (1) tam metne karşı söz kesme ve (4) "o ana kadar tanınanı
+  at" YAPILMADI: `voiceBargeIn.test.ts`'in iki beklentisiyle çelişiyor (rapor). (2) normal turda uygulanmadı: botun okuduğu
+  seçeneği tekrar eden cevap ("aras") düşerdi.
+- **C2:** `shortenSpeech` (spokenReply.ts) sesli modun çıkışında: Özet tarifi kısa, sohbet içi son adım kısa yönerge.
+- **C3:** kod değişmedi (elle kontrol).
+
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 
 ```

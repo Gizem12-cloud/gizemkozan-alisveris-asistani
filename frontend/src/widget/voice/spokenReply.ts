@@ -1,7 +1,7 @@
 import { cartSummaryText } from '../cart/summaryText';
 import type { CartAdapter } from '../cart/types';
 import type { ProductCard, WidgetMessage } from '../types';
-import { cleanForSpeech, firstSentences, speakPrice } from './text';
+import { cleanForSpeech, firstSentences, speakPrice, speakPrices } from './text';
 
 // Botun cevabından sesli okunacak kısa metin (2026-11-23). Ekranda her şey olduğu gibi kalır; ses sadece özet:
 // - ürün kartları: kaç ürün + ilk 3 ürünün adı ve fiyatı ("3 ürün buldum. İlki …, 899 lira 90 kuruş. …"),
@@ -48,3 +48,19 @@ export function productSummary(products: ProductCard[]): string {
 
   return `${products.length} ürün buldum. ${listed.join(' ')}${rest}`;
 }
+
+// Gece işi C2 (2026-12-01): sesli modda uzun okumalar kısalır (ekranda her şey aynı). Mevcut testlerin beklediği okuma
+// metinleri değişmez; yalnız şu kalıplar:
+// - sipariş kartının Özet tarifi: "Sepetinde 2 ürün var, genel toplam 1.234,50 TL. Devam edelim mi?" →
+//   "2 ürün, toplam 1234 lira 50 kuruş. Devam edelim mi?"
+// - sohbet içi son adım: sözleşme cümlesi yerine "Onaylamak için kutuyu işaretleyip butona bas." (sözleşme metni zaten
+//   okunmaz). Sepet listesi satır satır okunmaz (spokenReply yalnız özeti okur). Kişisel veri okunmaz (dokunulmadı).
+const SUMMARY_SPEECH = /Sepetinde (\d+) ürün var(?: \(toplam \d+ adet\))?, genel toplam ([^.]+?(?:\.\d{3})*[^.]*?)\. Devam edelim mi\?/u;
+const IN_CHAT_FINAL = /Siparişi burada onaylamak için sözleşmeleri okuyup kutuyu işaretle ve "Siparişi onayla"ya elle bas; ödeme sayfasında tamamlamak istersen "ödeme sayfasına geç" de\./u;
+
+export function shortenSpeech(text: string): string {
+  return text
+    .replace(SUMMARY_SPEECH, (_, count: string, total: string) => `${count} ürün, toplam ${speakPrices(total)}. Devam edelim mi?`)
+    .replace(IN_CHAT_FINAL, 'Onaylamak için kutuyu işaretleyip butona bas.');
+}
+
