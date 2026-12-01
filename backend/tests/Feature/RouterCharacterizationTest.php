@@ -171,6 +171,7 @@ class RouterCharacterizationTest extends TestCase
             'model-bilinmeyen' => ['chain' => [$m('bana bir şey öner')], 'model' => [$call('bilinmeyen_arac', ['x' => 1])]],
             'model-metin-arguman' => ['chain' => [$m('erkek mont'), $m('bana bir şey öner')], 'model' => [$call('add_to_cart', ['product_id' => (string) $product->id, 'quantity' => '2'])]],
             'model-zaman-asimi' => ['chain' => [$m('bana bir şey öner')], 'model' => ['throw']],
+            'model-iki-kez-sonucsuz' => ['chain' => [$m('bana bir şey öner'), $m('başka bir şey öner')], 'model' => [$search(['query' => 'qqzzxx']), $search(['query' => 'qqzzyy'])]],
             'model-butce' => ['chain' => [$m('bana bir şey öner')], 'config' => ['services.ai.max_prompt_tokens' => 5]],
         ];
 

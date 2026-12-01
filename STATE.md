@@ -57,7 +57,8 @@ GUNLUK.md → "STATE.md sadeleştirmesi" girdisi. "KURALLAR", "Açık riskler", 
 - **7c-1 bitti** (kök H; art arda sonuç yok → kategori önerisi; PHPUnit 609, geliştirme 112/117).
 - **7c-2 bitti** (777 işaretli; PHPUnit 616, Vitest 510, eval 112/117).
 - **7a-1 bitti** (IntentRouter; fark 0; PHPUnit 618/618 intent ve legacy).
-- **Sıradaki:** 8b (mesaj hattı).
+- **8b bitti** (mesaj hattı; fark 0; PHPUnit 618/618 iki yolla).
+- **Sıradaki:** 8c (araç çağrısı şema doğrulaması).
 - **TABAN (H):** PHPUnit 598/598, Vitest 445/445, geliştirme YANLIŞ 2 · 110/115 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 1,73 sn (sınır 2,25).
 
 **Önceki (2026-12-01 — sipariş kartında iki gerileme; commit Gizem'de):** (1) Ödeme adımı atlanıyordu — kök: telefon cevabından kalan söz ödeme adımına taşınıp içinde birden çok yöntem geçse de gevşek eşleştirmeyle tek yönteme bağlanıyordu (botun okuduğu yöntem listesinin yankısı, "havale ya da kapıda"); tek kargo kendiliğinden seçildiği için telefon cevabının hemen ardından. Düzeltme: yöntem ancak cümlede TEK yöntem açıkça geçiyorsa seçilir; ödeme adımına cevap olmayan saklı söz atılır; "Geri" ile geriye gidilince saklı söz silinir (KARARLAR → "Sipariş kartı: ödeme adımı ve Özet düzenleme"). (2) Özet adımında satır başına − / + / × (sepet adaptörü), sonra taze cart/load; boşalınca kart kapanır, tek "Sepetin boşaldı.". Vitest 427 → **445/445** (eski testlerin hiçbiri değişmedi), PHPUnit 596/596, geliştirme YANLIŞ 2 · 110/115 · 3, sınav YANLIŞ 1 · 29/34 · 4, widget build 395,30 kB (gzip 119,06 kB). Mimari revizyonun 7. bölümü yarıda (aşağıdaki "Önceki").

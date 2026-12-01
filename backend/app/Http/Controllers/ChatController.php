@@ -10,6 +10,7 @@ use App\Guardrails\PersonalDataMasker;
 use App\Chat\ChatResponder;
 use App\Chat\ConversationAccess;
 use App\Chat\IntentRouter;
+use App\Chat\Pipeline\MessagePipeline;
 use App\Chat\ModelContext;
 use App\Chat\ProductTalk;
 use App\Chat\SemanticSearch;
@@ -88,6 +89,12 @@ class ChatController extends Controller
         }
 
         $widget = new WidgetTurn($store, $validated['context'] ?? [], $identity);
+
+        // Gece işi 8b: intent yolunda mesaj hattı (Girdi → IntentRouter → Çıkış → Widget sonrası); eski yol aşağıda aynen.
+        if (config('services.chat.router', 'intent') === 'intent') {
+            return app(MessagePipeline::class)->handle($conversation, $validated['message'], $model, $tools->forStore($store), $widget);
+        }
+
         // Widget sadece kendi mağazasının kataloğunu görür; /api/chat varsayılan kapsamda (site) kalır.
         $response = $this->handleMessage($conversation, $validated['message'], null, $model, $tools->forStore($store), $widget);
 

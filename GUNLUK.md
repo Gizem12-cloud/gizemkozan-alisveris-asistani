@@ -1302,3 +1302,7 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 - `ChatResponder` (ortak yardımcılar), `IntentRouter` (eski dal sırasıyla adım zinciri), `RouterTurn`; `CHAT_ROUTER` anahtarı; eski gövde `handleMessageLegacy`.
 - Fark testi `RouterCharacterizationTest`: 117 geliştirme cümlesi + elle senaryolar (bağlam, sipariş, sepet / odak, seçenek, RAG sayfalı / sayfasız, anlamsal, site akışları, kişisel veri, yankı, model: araçsız / search / get / add / remove / bilinmeyen / metin argüman / zaman aşımı / bütçe). Fark 0. PHPUnit 618/618 iki yolla.
 
+### Gece işi — 8b: mesaj hattı
+
+- `InputStage`, `WidgetOutputStage`, `MessagePipeline`; widget ucu intent yolunda hattan geçer. İlk denemede tekrar koruması ayrı responder örneği yüzünden çalışmadı (RepeatNoResultTest yakaladı); koruma `route()` başına taşındı, fark testine senaryo eklendi. PHPUnit 618/618 iki yolla, fark 0.
+

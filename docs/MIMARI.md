@@ -634,3 +634,9 @@ fiyat süzgeci ve `ShownResultsFollowUp` sıralaması (fiyatsız kart dışarıd
 (begin: maskele + kullanıcı mesajını kaydet + extractFilters → route: STEPS sırasıyla; model son adım), değilse ve sitede
 `handleMessageLegacy`. Cevap yazımı her iki yolda `ChatResponder::respond` (7c-1 tekrar koruması dahil).
 
+### 14.6 Mesaj hattı (8b)
+widget ucu (intent) → `MessagePipeline::handle`: `InputStage::run` (maskeli metin üretilir, kullanıcı mesajı kaydedilir,
+filtreler ham mesajdan) → `IntentRouter::route` (adım zinciri; cevap `ChatResponder::respond` ile kaydedilir) →
+`WidgetOutputStage::finish` (renk ön seçimi, start_checkout, actions / platform / features). 8c model adımına
+(`IntentRouter::toolLoop`), 8a Girdi'ye ve RAG adımına takılır.
+

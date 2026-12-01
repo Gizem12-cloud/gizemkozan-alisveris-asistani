@@ -6,7 +6,7 @@ use App\AI\ModelGateway;
 use App\AI\ModelRequest;
 use App\AI\ModelUnavailable;
 use App\AI\Skills\SkillRegistry;
-use App\Guardrails\PersonalDataMasker;
+use App\Chat\Pipeline\InputStage;
 use App\Models\ChatConversation;
 use App\Profile\ProfileHints;
 use App\Services\ChatTools;
@@ -36,29 +36,14 @@ class IntentRouter
 
     public function handle(ChatConversation $conversation, string $message, ModelGateway $model, ChatTools $tools, WidgetTurn $widget): JsonResponse
     {
-        $t = $this->begin($conversation, $message, $model, $tools, $widget);
-
-        return $this->route($t);
-    }
-
-    // Girdi (0): maskele + kullanıcı mesajını kaydet; karar akışı ham mesajla (extractFilters).
-    public function begin(ChatConversation $conversation, string $message, ModelGateway $model, ChatTools $tools, WidgetTurn $widget): RouterTurn
-    {
-        // Kişisel veri (inceleme, 2026-10-21): kayda ve modele maskeli metin gider (model geçmişi kayıttan okur);
-        // koddaki karar akışı mesajın kendisiyle çalışır ama hafızaya (last_message) da maskelisi yazılır.
-        $safeMessage = app(PersonalDataMasker::class)->mask($message);
-        $this->responder->guard($tools);
-
-        $conversation->messages()->create([
-            'role' => 'user',
-            'content' => $safeMessage,
-        ]);
-
-        return new RouterTurn($conversation, $message, $safeMessage, $model, $tools, $widget, $tools->extractFilters($message));
+        return $this->route(app(InputStage::class)->run($conversation, $message, $model, $tools, $widget));
     }
 
     public function route(RouterTurn $t): JsonResponse
     {
+        // Çıkış (cevabın kaydı) bu yönlendiricinin ChatResponder'ında: tekrar koruması (7c-1) burada kurulur.
+        $this->responder->guard($t->tools);
+
         foreach (self::STEPS as $step) {
             $response = $this->{$step}($t);
             if ($response !== null) {

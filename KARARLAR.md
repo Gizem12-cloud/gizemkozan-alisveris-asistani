@@ -737,6 +737,11 @@ Bu iş için testleri Claude yazdı (Gizem onayı; CLAUDE.md'deki tests/ kuralı
 - Fark testi `RouterCharacterizationTest`: eski ↔ yeni birebir (JSON, context, mesajlar, iz, model ve gömme çağrıları);
   kasıtlı farklar `ALLOWED_DIFFERENCES`'ta adıyla. Eval komutu bu gece router'a bağlanmadı (SONRA).
 
+### 8b — mesaj hattı (saf taşıma)
+- Yalnız intent yolunda: `MessagePipeline` = `InputStage` (maskele + kaydet) → `IntentRouter::route` → Çıkış
+  (`ChatResponder::respond`, adımların içinden) → `WidgetOutputStage`. ChatController::widget intent'te hattı çağırır;
+  eski yol (`handleMessage` → legacy) aynen. Tekrar koruması `IntentRouter::route` başında kurulur (aynı responder örneği).
+
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 
 ```
