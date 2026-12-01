@@ -102,6 +102,13 @@ class IntentRouter
     // 4. Mağaza bilgisi (RAG): maskeli mesajla (H5).
     private function storeInfo(RouterTurn $t): ?JsonResponse
     {
+        // Gece işi 7a-2 (tek kural): sepete ekleme dalının niyet denetimi mesajda bir sepete ekleme isteği bulursa ("kapıda
+        // ödeme ile bunu sepete ekle") RAG bu mesaj için atlanır; zincir bugünkü sırayla sürer. Denetimin istisnaları
+        // (tavsiye sorusu, "favorilere ekle", olumsuz / geçmiş zaman / edilgen) aynen geçerli.
+        if ($t->tools->addToCartIntent($t->message) !== null) {
+            return null;
+        }
+
         if (app(StoreInfo::class)->matches($t->message, $t->filters)
             && ($info = app(StoreInfo::class)->answer($t->widget->store, $t->safeMessage, $t->conversation->id, $t->model)) !== null) {
             // 8a: RAG cevabı kaydedilmeden hemen önce — parçalardaki enjeksiyon şüphesi ve çıkış denetiminin guard adları.

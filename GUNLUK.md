@@ -1314,3 +1314,7 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 
 - `Guardrails` (tek giriş noktası), girdi sınıflandırması yalnız kayıt, RAG ve ürün listesi etiketi, RAG çıkış denetimi, maskeli gömme sorgusu, eval'de guard beklentisi, geliştirme setine 21 cümle. `GuardrailsTest` (6). PHPUnit 630/630 iki yolla; geliştirme 133/138.
 
+### Gece işi — 7a-2: sepete ekleme isteği RAG'ı atlar
+
+- IntentRouter'ın RAG adımında tek kural. `AddToCartSkipsRagTest` (3); fark testinde izinli iki senaryo. Fark testi, eski yolun ürün sırası kararsızlığına (ORDER BY yok) dayanıklı yapıldı. PHPUnit 633/633 iki yolla.
+

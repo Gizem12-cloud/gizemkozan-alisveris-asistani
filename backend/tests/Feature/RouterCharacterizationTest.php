@@ -45,6 +45,9 @@ class RouterCharacterizationTest extends TestCase
         'pii-model' => self::GUARDS_ONLY,
         'site-9' => self::GUARDS_ONLY,
         'gelistirme-101' => self::GUARDS_ONLY,
+        // 7a-2: sepete ekleme isteği RAG'ı atlar ("kapıda ödeme ile bunu sepete ekle" → sepete ekleme akışı).
+        'rag-3' => '7a-2',
+        'rag-gosterilmis-3' => '7a-2',
     ];
 
     // Yalnız chat_traces.guards farklı olabilir; geri kalan her şey birebir karşılaştırılır.
@@ -55,6 +58,9 @@ class RouterCharacterizationTest extends TestCase
     private Store $plain;
 
     private int $runs = 0;
+
+    /** @var list<string> eski yolun kendi içinde kararsız çıktığı senaryolar (bilgi) */
+    private array $unstable = [];
 
     protected function setUp(): void
     {
@@ -207,9 +213,17 @@ class RouterCharacterizationTest extends TestCase
     {
         $differences = [];
         foreach ($scenarios as $name => $scenario) {
+            // Eski yol kendisiyle karşılaştırılır. Arama sorgularında ORDER BY olmadığı için (bulgu, gece işi 7a-2) ürün
+            // sırası nadiren çalıştırmadan çalıştırmaya değişebiliyor: eski yol en çok 3 kez çalışır; yeni yolun sonucu
+            // gözlenen eski sonuçlardan biriyle birebir aynı olmalı.
             $first = $this->runScenario($scenario, 'legacy');
+            $observed = [$first];
             $again = $this->runScenario($scenario, 'legacy');
-            $this->assertSame($first, $again, "eski yol kendisiyle aynı değil (normalize edilmemiş kararsız alan): {$name}");
+            if ($again !== $first) {
+                $observed[] = $again;
+                $observed[] = $this->runScenario($scenario, 'legacy');
+                $this->unstable[] = $name;
+            }
 
             $allowed = self::ALLOWED_DIFFERENCES[$name] ?? $scenario['allow'] ?? null;
             if ($allowed !== null && $allowed !== self::GUARDS_ONLY) {
@@ -218,10 +232,10 @@ class RouterCharacterizationTest extends TestCase
             $intent = $this->runScenario($scenario, 'intent');
             if ($allowed === self::GUARDS_ONLY) {
                 $intent = $this->withoutGuards($intent);
-                $first = $this->withoutGuards($first);
+                $observed = array_map(fn (array $snapshot) => $this->withoutGuards($snapshot), $observed);
             }
-            if ($intent !== $first) {
-                $differences[$name] = $this->firstDifference($first, $intent);
+            if (! in_array($intent, $observed, true)) {
+                $differences[$name] = $this->firstDifference($observed[0], $intent);
             }
         }
 

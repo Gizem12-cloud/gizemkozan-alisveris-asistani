@@ -759,6 +759,10 @@ Bu iş için testleri Claude yazdı (Gizem onayı; CLAUDE.md'deki tests/ kuralı
   olmayan telefon / e-posta / T.C. / kart kalıbı → alıntı yedeği (`rag_output_pii`). Ürün listesi de etiketli.
 - Eval: `guard` beklentisi (`Guardrails::inputGuard`, model yok).
 
+### 7a-2 — sepete ekleme isteği RAG'ı atlar
+- Tek kural (IntentRouter::storeInfo): `addToCartIntent` sepete ekleme isteği bulursa RAG atlanır; istisnalar aynen. Başka
+  sıra değişikliği yok; "açık kart önceliği" backend'de yok (kart durumu backend'e gitmiyor — widget'ta B3).
+
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 
 ```
