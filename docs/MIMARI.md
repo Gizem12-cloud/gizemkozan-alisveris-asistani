@@ -644,3 +644,8 @@ filtreler ham mesajdan) → `IntentRouter::route` (adım zinciri; cevap `ChatRes
 IntentRouter model adımı: ModelGateway cevabı → `ToolCallValidator` (tüm araç tanımları) → şema hatasında bir kez daha
 model (hata notuyla) → geçerli çağrılar `toolLoop`'ta (browserAction / execute) → guard adları `chat_traces.guards`'a.
 
+### 14.8 Guardrails (8a)
+Girdi: `Guardrails::mask` → kayıt / model / RAG / iz; `classifyInput` → guard adları. Yönlendirme: anlamsal arama
+`embeddingText(safeMessage)`; RAG adımı `StoreInfo` (etiketli parça bloğu, parça taraması, çıkış denetimi) → guard adları;
+model adımı ürün adlarını tarar. Tur sonunda guard adları bu turun izine (`chat_traces.guards`), iz yoksa 'guard' satırı.
+

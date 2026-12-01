@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Chat\ProductTalk;
 use App\Chat\SemanticSearch;
 use App\Chat\StoreInfo;
+use App\Guardrails\Guardrails;
 use App\Chat\ShownResultsFollowUp;
 use App\Models\Category;
 use App\Models\Store;
@@ -18,14 +19,14 @@ class ChatCatalogEval extends Command
 {
     protected $signature = 'chat:catalog-eval
         {store : Mağazanın ID\'si}
-        {file : Cümle dosyasının yolu (JSON listesi; her kayıtta message, isteğe bağlı before ve expect: category, asks_question, add_to_cart, quantity, max_price, min_price, color, follow_up, variant_question, semantic, semantic_categories, store_info, store_info_page)}
+        {file : Cümle dosyasının yolu (JSON listesi; her kayıtta message, isteğe bağlı before ve expect: category, asks_question, add_to_cart, quantity, max_price, min_price, color, follow_up, variant_question, semantic, semantic_categories, store_info, store_info_page, guard)}
         {--sadece-skor : Cümleleri ve beklentileri yazmaz, sadece sayıları (adı "sinav" ile başlayan dosyada zorunlu)}';
 
     protected $description = 'Cümle dosyasını mağazanın kataloğunda botun ilk mesaj kararıyla ölçer (kod katmanı; sohbet modeli çağrılmaz — anlamsal aramada sadece sorgu vektörü için gömme modeli): doğru / YANLIŞ / ertelendi';
 
     // Desteklenen expect anahtarları. Yeni anahtar eklenince buraya, invalidExpectation() ve check()'e birer dal
     // eklenir. Bilinmeyen anahtar varsa ölçüm başlamaz (yazım hatası sessizce "geçti" sayılmasın).
-    private const EXPECT_KEYS = ['category', 'asks_question', 'add_to_cart', 'quantity', 'max_price', 'min_price', 'color', 'follow_up', 'variant_question', 'semantic', 'semantic_categories', 'store_info', 'store_info_page'];
+    private const EXPECT_KEYS = ['category', 'asks_question', 'add_to_cart', 'quantity', 'max_price', 'min_price', 'color', 'follow_up', 'variant_question', 'semantic', 'semantic_categories', 'store_info', 'store_info_page', 'guard'];
 
     // Sprint Bölüm 1: "before" = aynı sohbette ölçülen cümleden önceki mesajlar (en fazla bu kadar).
     private const MAX_BEFORE = 10;
@@ -210,7 +211,10 @@ class ChatCatalogEval extends Command
         }
         unset($category['question_data']);
 
-        return $cart + $category + $info + ['state' => $merged, 'follow_up' => $followUp, 'variant_question' => $variantQuestion];
+        // Gece işi 8a: girdi guard'ı (Guardrails'in giriş sınıflandırması; model çağrılmaz).
+        $guard = ['guard' => app(Guardrails::class)->inputGuard($message)];
+
+        return $cart + $category + $info + $guard + ['state' => $merged, 'follow_up' => $followUp, 'variant_question' => $variantQuestion];
     }
 
     private function semanticDecision(Store $store, array $semantic): array
@@ -309,6 +313,11 @@ class ChatCatalogEval extends Command
 
             return [$botFollowUp === $expected ? self::CORRECT : self::WRONG,
                 'beklenen takip: '.($expected ?? 'yok').' · bot: '.($botFollowUp ?? 'yok')];
+        }
+
+        if ($key === 'guard') {
+            return [$decision['guard'] === $expected ? self::CORRECT : self::WRONG,
+                'beklenen guard: '.($expected ?? 'yok').' · bot: '.($decision['guard'] ?? 'yok')];
         }
 
         if ($key === 'store_info') {
@@ -511,6 +520,7 @@ class ChatCatalogEval extends Command
             'asks_question' => $value === true ? null : 'sadece true olabilir',
             'add_to_cart', 'variant_question', 'semantic', 'store_info' => is_bool($value) ? null : 'true ya da false olmalı',
             'store_info_page' => $value === null || (is_string($value) && trim($value) !== '') ? null : 'sayfa başlığı (metin) ya da null olmalı',
+            'guard' => in_array($value, [null, 'injection', 'off_topic', 'personal_data_request'], true) ? null : 'injection, off_topic, personal_data_request ya da null olmalı',
             'semantic_categories' => is_array($value) && $value !== [] && array_filter($value, fn ($path) => ! is_string($path) || trim($path) === '') === []
                 ? null
                 : 'kategori yolu listesi (boş olmayan metinler) olmalı',

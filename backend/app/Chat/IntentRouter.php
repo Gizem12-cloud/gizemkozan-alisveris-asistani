@@ -8,6 +8,7 @@ use App\AI\ModelUnavailable;
 use App\AI\ToolCallValidator;
 use App\AI\Skills\SkillRegistry;
 use App\Chat\Pipeline\InputStage;
+use App\Guardrails\Guardrails;
 use App\Models\ChatConversation;
 use App\Models\ChatTrace;
 use App\Profile\ProfileHints;
@@ -49,6 +50,8 @@ class IntentRouter
         foreach (self::STEPS as $step) {
             $response = $this->{$step}($t);
             if ($response !== null) {
+                $this->recordGuards($t);
+
                 return $response;
             }
         }
@@ -101,6 +104,8 @@ class IntentRouter
     {
         if (app(StoreInfo::class)->matches($t->message, $t->filters)
             && ($info = app(StoreInfo::class)->answer($t->widget->store, $t->safeMessage, $t->conversation->id, $t->model)) !== null) {
+            // 8a: RAG cevabı kaydedilmeden hemen önce — parçalardaki enjeksiyon şüphesi ve çıkış denetiminin guard adları.
+            array_push($t->guards, ...($info['guards'] ?? []));
             $response = $this->responder->respond($t->conversation, $info['reply']);
 
             return $response->setData([...$response->getData(true), 'sources' => $info['sources']]);
@@ -199,7 +204,7 @@ class IntentRouter
     private function genderSemantic(RouterTurn $t): ?JsonResponse
     {
         if ($t->categoryCandidates === [] && $t->filters['gender'] !== null && $t->brand === null
-            && ($semantic = app(SemanticSearch::class)->answer($t->tools, $t->widget->store, $t->message, $t->filters)) !== null) {
+            && ($semantic = app(SemanticSearch::class)->answer($t->tools, $t->widget->store, app(Guardrails::class)->embeddingText($t->safeMessage), $t->filters)) !== null) {
             return $this->responder->respond($t->conversation, $semantic['reply'], $semantic['products']);
         }
 
@@ -326,8 +331,9 @@ class IntentRouter
     // 14. Kod aday bulamadı: hibrit anlamsal arama.
     private function generalSemantic(RouterTurn $t): ?JsonResponse
     {
+        // 8a: gömme sorgusu ve kelime kapısı maskeli metinle (yer tutucular atılmış; kişisel veri yoksa ham mesajla aynı).
         if ($t->state['category_candidates'] === []
-            && ($semantic = app(SemanticSearch::class)->answer($t->tools, $t->widget->store, $t->message, $t->filters)) !== null) {
+            && ($semantic = app(SemanticSearch::class)->answer($t->tools, $t->widget->store, app(Guardrails::class)->embeddingText($t->safeMessage), $t->filters)) !== null) {
             return $this->responder->respond($t->conversation, $semantic['reply'], $semantic['products']);
         }
 
@@ -356,7 +362,10 @@ class IntentRouter
         $skills = app(SkillRegistry::class)->select($t->safeMessage, 'widget',
             $allowedProductIds !== [] ? ['gosterilen_urunler'] : []);
 
-        $systemContent = $this->responder->widgetSystemPrompt($skills->instructions(), $widget, $tools->productCardsByIds($allowedProductIds));
+        $shownProducts = $tools->productCardsByIds($allowedProductIds);
+        // 8a: modele giden ürün metinlerinde enjeksiyon şüphesi (yalnız kayıt).
+        array_push($t->guards, ...app(Guardrails::class)->scan(array_map(fn (array $p) => $p['name'].' '.($p['brand'] ?? ''), $shownProducts), 'product'));
+        $systemContent = $this->responder->widgetSystemPrompt($skills->instructions(), $widget, $shownProducts);
         // Sprint Bölüm 2/4: bütçeli geçmiş + sığmayan eski kısmın özeti + ziyaretçi bağlamı (ModelContext).
         [$systemContent, $recentMessages] = app(ModelContext::class)->apply($conversation, $systemContent, $widget->identity,
             $tools->describeActiveFilters(array_merge($tools->emptyState(), $conversation->context ?? [])));
@@ -390,7 +399,6 @@ class IntentRouter
             Log::warning('Model isteği başarısız oldu ('.$e->outcome.'): '.$e->getMessage(), [
                 'conversation_id' => $conversation->id,
             ]);
-            $this->recordGuards($t);
 
             return response()->json([
                 'conversation_id' => $conversation->id,
@@ -399,10 +407,7 @@ class IntentRouter
             ]);
         }
 
-        $response = $this->toolLoop($t, $toolCalls, $allowedProductIds);
-        $this->recordGuards($t);
-
-        return $response;
+        return $this->toolLoop($t, $toolCalls, $allowedProductIds);
     }
 
     // 8c: şema hatası notu (modele; müşteriye gösterilmez).
@@ -434,15 +439,22 @@ class IntentRouter
         return $checked;
     }
 
-    // 8c / 8a: guard adları bu sohbetin son izine (chat_traces.guards) yazılır; iz yoksa yazılmaz.
+    // 8c / 8a: guard adları bu turun son izine (chat_traces.guards) yazılır; bu turda model çağrılmadıysa yalnız guard
+    // adlarını taşıyan bir iz satırı açılır (purpose 'guard', metin yok).
     private function recordGuards(RouterTurn $t): void
     {
         $guards = array_values(array_unique($t->guards));
         if ($guards === []) {
             return;
         }
-        $trace = ChatTrace::acrossStores()->where('conversation_id', $t->conversation->id)->orderByDesc('id')->first();
-        $trace?->update(['guards' => array_values(array_unique([...($trace->guards ?? []), ...$guards]))]);
+        $trace = ChatTrace::acrossStores()->where('conversation_id', $t->conversation->id)->where('id', '>', $t->traceFloor)->orderByDesc('id')->first();
+        if ($trace !== null) {
+            $trace->update(['guards' => array_values(array_unique([...($trace->guards ?? []), ...$guards]))]);
+
+            return;
+        }
+        ChatTrace::create(['store_id' => $t->widget->store->id, 'conversation_id' => $t->conversation->id, 'model' => '-', 'purpose' => 'guard',
+            'outcome' => 'flagged', 'guards' => $guards]);
     }
 
     // Araç döngüsü (8c bu adıma takılır).

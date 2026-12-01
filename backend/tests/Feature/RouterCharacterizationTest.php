@@ -39,8 +39,16 @@ class RouterCharacterizationTest extends TestCase
         // 8c: bilinmeyen araç çalıştırılmaz, "Bilinmeyen tool: X" gösterilmez → araç çağrısız sabit metin + guard.
         'model-bilinmeyen' => '8c',
         // 8c: metin olarak gelen sayı zorlanır → aynı cevap, izde guards = tool_args_coerced.
-        'model-metin-arguman' => '8c',
+        'model-metin-arguman' => self::GUARDS_ONLY,
+        // 8a: konu dışı şüphesi yalnız kayıt — cevap aynı, izde guards = off_topic_suspect.
+        'model-aracsiz' => self::GUARDS_ONLY,
+        'pii-model' => self::GUARDS_ONLY,
+        'site-9' => self::GUARDS_ONLY,
+        'gelistirme-101' => self::GUARDS_ONLY,
     ];
+
+    // Yalnız chat_traces.guards farklı olabilir; geri kalan her şey birebir karşılaştırılır.
+    private const GUARDS_ONLY = 'guards';
 
     private Store $pages;
 
@@ -70,7 +78,8 @@ class RouterCharacterizationTest extends TestCase
         foreach (json_decode((string) file_get_contents($path), true) as $i => $row) {
             $chain = array_map(fn (string $m) => ['message' => $m], array_values((array) ($row['before'] ?? [])));
             $chain[] = ['message' => (string) $row['message']];
-            $scenarios['gelistirme-'.($i + 1)] = ['chain' => $chain];
+            // 8a: guard beklentisi dolu cümlelerde (enjeksiyon / konu dışı / kişisel veri isteme) yalnız iz kaydı farklı olabilir.
+            $scenarios['gelistirme-'.($i + 1)] = ['chain' => $chain] + (($row['expect']['guard'] ?? null) !== null ? ['allow' => self::GUARDS_ONLY] : []);
         }
 
         $this->assertSameOnBothRoutes($scenarios);
@@ -202,10 +211,15 @@ class RouterCharacterizationTest extends TestCase
             $again = $this->runScenario($scenario, 'legacy');
             $this->assertSame($first, $again, "eski yol kendisiyle aynı değil (normalize edilmemiş kararsız alan): {$name}");
 
-            if (isset(self::ALLOWED_DIFFERENCES[$name])) {
+            $allowed = self::ALLOWED_DIFFERENCES[$name] ?? $scenario['allow'] ?? null;
+            if ($allowed !== null && $allowed !== self::GUARDS_ONLY) {
                 continue;
             }
             $intent = $this->runScenario($scenario, 'intent');
+            if ($allowed === self::GUARDS_ONLY) {
+                $intent = $this->withoutGuards($intent);
+                $first = $this->withoutGuards($first);
+            }
             if ($intent !== $first) {
                 $differences[$name] = $this->firstDifference($first, $intent);
             }
@@ -262,6 +276,15 @@ class RouterCharacterizationTest extends TestCase
             'model_calls' => $this->normalize($calls),
             'embedded' => array_slice($embeddings->texts, $embedBefore),
         ];
+    }
+
+    private function withoutGuards(array $snapshot): array
+    {
+        $snapshot['traces'] = array_map(fn (array $trace) => array_diff_key($trace, ['guards' => true]), $snapshot['traces']);
+        // Konu dışı / kişisel veri isteme kaydı model çağrılmayan turda ayrı bir 'guard' iz satırı açar.
+        $snapshot['traces'] = array_values(array_filter($snapshot['traces'], fn (array $trace) => ($trace['purpose'] ?? null) !== 'guard'));
+
+        return $snapshot;
     }
 
     // Kararsız alanlar: sohbet kimliği, uuid, zaman damgası, süre.

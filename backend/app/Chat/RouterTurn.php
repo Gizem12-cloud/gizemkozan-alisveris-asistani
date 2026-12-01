@@ -29,6 +29,9 @@ final class RouterTurn
     /** Gece işi 8c / 8a: bu turun guard adları (chat_traces.guards; yalnız adlar). */
     public array $guards = [];
 
+    /** Gece işi 8a: bu turdan önceki son iz kimliği (guard'lar yalnız bu turun izine yazılır). */
+    public int $traceFloor = 0;
+
     public function __construct(
         public readonly ChatConversation $conversation,
         public readonly string $message,

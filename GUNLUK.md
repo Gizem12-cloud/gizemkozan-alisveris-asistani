@@ -1310,3 +1310,7 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 
 - `ToolCallValidator`, `chat_traces.guards`, tek seferlik yeniden deneme. "Açılmamış araç" kuralı WidgetChatTest beklentisiyle çeliştiği için uygulanmadı. `ToolCallValidationTest` (6). PHPUnit 624/624 iki yolla.
 
+### Gece işi — 8a: guardrails (dar)
+
+- `Guardrails` (tek giriş noktası), girdi sınıflandırması yalnız kayıt, RAG ve ürün listesi etiketi, RAG çıkış denetimi, maskeli gömme sorgusu, eval'de guard beklentisi, geliştirme setine 21 cümle. `GuardrailsTest` (6). PHPUnit 630/630 iki yolla; geliştirme 133/138.
+
