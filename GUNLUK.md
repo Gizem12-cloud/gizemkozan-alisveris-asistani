@@ -1318,3 +1318,8 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 
 - IntentRouter'ın RAG adımında tek kural. `AddToCartSkipsRagTest` (3); fark testinde izinli iki senaryo. Fark testi, eski yolun ürün sırası kararsızlığına (ORDER BY yok) dayanıklı yapıldı. PHPUnit 633/633 iki yolla.
 
+### Gece işi — SON
+
+- widget build 405,86 kB (gzip 121,95 kB), widget.js 200 + yeni ETag, ngrok 200. Son ölçüm: PHPUnit 633/633 (intent ve legacy), Vitest 510/510, geliştirme 133/138 · YANLIŞ 2, sınav 29/34 · YANLIŞ 1, hız 1,29 sn.
+- Demo'daki test sohbetleri: 158 (H10 "gömlek göster"), 239-241 (7c-1 "deri" yeniden üretimi), 402 (SON kontrolü).
+

@@ -61,7 +61,9 @@ GUNLUK.md → "STATE.md sadeleştirmesi" girdisi. "KURALLAR", "Açık riskler", 
 - **8c bitti, kısmi** (açılmamış araç kuralı test beklentisi yüzünden yapılmadı; PHPUnit 624/624 iki yolla).
 - **8a bitti** (guardrails; PHPUnit 630/630 iki yolla, geliştirme 133/138).
 - **7a-2 bitti** (PHPUnit 633/633 iki yolla).
-- **Sıradaki:** SON (widget build, son ölçüm, belgeler, rapor).
+- **SON bitti:** widget build 405,86 kB (gzip 121,95 kB), widget.js 200 + yeni ETag, ngrok 200. **Gece işi tamam; commit Gizem'de** (aşama sırası ve dosyalar: rapor; patch'ler `gece-yedek/asama-*/`).
+- **Son sayılar:** PHPUnit 633/633 (intent) ve 633/633 (CHAT_ROUTER=legacy), Vitest 510/510, lint / tsc temiz, geliştirme YANLIŞ 2 · 133/138 · 3 (H kümesi 110/115; yeni 23 cümle doğru), sınav YANLIŞ 1 · 29/34 · 4, hız 1,29 sn (taban 1,73).
+- **Kısmi / yapılmayan:** C1 (1) ve (4), 8c'nin "açılmamış araç" kuralı (test beklentileri; SONRA), A10'da gömme kapalıyken adla arama (geri alındı), A4 (kod değişmedi). Demo yığını pgvector'de; yedek `~/desktop/projeler/yedek/demo-20261201-0622.dump`.
 - **TABAN (H):** PHPUnit 598/598, Vitest 445/445, geliştirme YANLIŞ 2 · 110/115 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 1,73 sn (sınır 2,25).
 
 **Önceki (2026-12-01 — sipariş kartında iki gerileme; commit Gizem'de):** (1) Ödeme adımı atlanıyordu — kök: telefon cevabından kalan söz ödeme adımına taşınıp içinde birden çok yöntem geçse de gevşek eşleştirmeyle tek yönteme bağlanıyordu (botun okuduğu yöntem listesinin yankısı, "havale ya da kapıda"); tek kargo kendiliğinden seçildiği için telefon cevabının hemen ardından. Düzeltme: yöntem ancak cümlede TEK yöntem açıkça geçiyorsa seçilir; ödeme adımına cevap olmayan saklı söz atılır; "Geri" ile geriye gidilince saklı söz silinir (KARARLAR → "Sipariş kartı: ödeme adımı ve Özet düzenleme"). (2) Özet adımında satır başına − / + / × (sepet adaptörü), sonra taze cart/load; boşalınca kart kapanır, tek "Sepetin boşaldı.". Vitest 427 → **445/445** (eski testlerin hiçbiri değişmedi), PHPUnit 596/596, geliştirme YANLIŞ 2 · 110/115 · 3, sınav YANLIŞ 1 · 29/34 · 4, widget build 395,30 kB (gzip 119,06 kB). Mimari revizyonun 7. bölümü yarıda (aşağıdaki "Önceki").
