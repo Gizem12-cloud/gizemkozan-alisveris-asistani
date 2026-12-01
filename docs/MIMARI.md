@@ -623,3 +623,9 @@ komutu değilse diğer yerel komutlar → değilse backend. Kart komutu işlediy
 balonunun altına taşınır (A9). Sesli modda cevap metni `shortenSpeech`'ten geçer (C2); konuşma döngüsü gönderimden önce
 söz kesme yankısını ve seçenek listesi yankısını atar (C1).
 
+### 14.4 Bayi girişine bağlı fiyat (7c-2)
+Senkron: `TsoftCatalogSource::readProductPage` (ürün sayfası, tek GET) → `ProductData.priceRequiresLogin` →
+`CatalogImporter` → `products.price_requires_login`. Sohbet: `ChatTools::productCard` (fiyat null + bayrak) → widget kartı
+(not, butonsuz) / `ProductTalk::propose` ve `browserAction` (ekleme yok, sabit cevap) / `widgetSystemPrompt` (fiyatsız) /
+fiyat süzgeci ve `ShownResultsFollowUp` sıralaması (fiyatsız kart dışarıda).
+

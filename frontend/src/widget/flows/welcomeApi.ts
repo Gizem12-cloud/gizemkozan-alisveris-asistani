@@ -57,5 +57,5 @@ function withReason(card: ProductCard, reason: unknown): ProductCard {
 function isCard(value: unknown): value is ProductCard {
   if (typeof value !== 'object' || value === null) return false;
   const p = value as Record<string, unknown>;
-  return typeof p.id === 'number' && typeof p.name === 'string' && (typeof p.price === 'number' || typeof p.price === 'string');
+  return typeof p.id === 'number' && typeof p.name === 'string' && (p.price === null || typeof p.price === 'number' || typeof p.price === 'string');
 }

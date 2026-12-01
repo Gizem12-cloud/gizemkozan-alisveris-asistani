@@ -6,8 +6,8 @@ export type CardVariant = {
   id: string;
   options: { name: string; value: string }[];
   in_stock: boolean;
-  // Varyantın kendi fiyatı yoksa backend ürünün fiyatını yazar.
-  price: number | string;
+  // Varyantın kendi fiyatı yoksa backend ürünün fiyatını yazar. null (gece işi 7c-2): fiyat gizli (bayi girişi) ya da 0.
+  price: number | string | null;
 };
 
 export type ProductCard = {
@@ -15,8 +15,11 @@ export type ProductCard = {
   name: string;
   brand: string | null;
   color: string | null;
-  // Laravel decimal'i string olarak dönebilir.
-  price: number | string;
+  // Laravel decimal'i string olarak dönebilir. null (gece işi 7c-2): fiyat bayi girişiyle görünüyor ya da 0 / boş —
+  // kartta fiyat satırı yazılmaz.
+  price: number | string | null;
+  // 7c-2: fiyat bayi girişiyle görünüyor — kartta "Fiyatı görmek için bayi girişi gerekiyor", "Sepete ekle" ve seçenekler yok.
+  price_requires_login?: boolean;
   stock: number;
   // Backend'den: false ise stok sadece var/yok demektir (mağaza katalogları, stok 1/0).
   // Bu alan olmadan kaydedilmiş eski oturum mesajlarında yok; o zaman da adet gösterilmez.

@@ -29,6 +29,42 @@ class ChatTools
         return $this;
     }
 
+    // Gece işi 7c-1 (2026-12-01): art arda "sonuç yok" cevabında önerilecek kategoriler — stoklu aktif ürünü en çok olan
+    // yaprak kategoriler (en çok $limit); cinsiyet biliniyorsa o cinsiyete uyanlar. Etiket: kategorinin adı (cinsiyet
+    // bilinmiyorsa ve yaprak bir cinsiyete aitse önüne cinsiyet sözü: "Kadın Gömlek"). Mağaza kapsamı scopeToStore'dan.
+    /** @return list<string> */
+    public function popularLeafCategoryLabels(?string $gender, int $limit = 4): array
+    {
+        $index = $this->categoryIndex();
+        $categories = $this->categories()->where('is_active', true)->get(['id', 'name', 'parent_id']);
+        $parents = array_flip(array_filter($categories->pluck('parent_id')->all()));
+        $leaves = $categories->filter(fn (Category $category) => ! isset($parents[$category->id]));
+        if ($gender !== null) {
+            $fitting = $leaves->filter(fn (Category $category) => $index->genderMatches($index->has($category->id) ? $index->genderOf($category->id) : null, $gender));
+            $leaves = $fitting->isNotEmpty() ? $fitting : $leaves;
+        }
+
+        $counts = $this->products()->where('is_active', true)->where('stock', '>', 0)
+            ->whereIn('category_id', $leaves->pluck('id')->all())
+            ->selectRaw('category_id, count(*) as total')->groupBy('category_id')
+            ->orderByDesc('total')->orderBy('category_id')
+            ->pluck('total', 'category_id')->all();
+
+        $labels = [];
+        foreach (array_keys($counts) as $id) {
+            $category = $leaves->firstWhere('id', $id);
+            $own = $index->has($id) ? $index->genderOf($id) : null;
+            $name = $index->has($id) ? ($index->strippedName($id) ?: $category->name) : $category->name;
+            $label = $gender === null && $own !== null && $own !== CategoryIndex::UNISEX ? trim($index->genderDisplay($own).' '.$name) : $name;
+            $labels[$label] = true;
+            if (count($labels) >= $limit) {
+                break;
+            }
+        }
+
+        return array_keys($labels);
+    }
+
     private function categoryIndex(): CategoryIndex
     {
         return $this->categoryIndex ??= new CategoryIndex(
@@ -247,6 +283,11 @@ class ChatTools
             ];
         }
 
+        // 7c-2: fiyatı bayi girişine bağlı ürün sohbetten sepete eklenmez.
+        if ($product->price_requires_login) {
+            return ['action' => null, 'reply' => self::PRICE_REQUIRES_LOGIN_REPLY];
+        }
+
         $quantity = filter_var($arguments['quantity'] ?? 1, FILTER_VALIDATE_INT);
         if ($quantity === false || $quantity < 1 || $quantity > self::MAX_ACTION_QUANTITY) {
             return ['action' => null, 'reply' => 'Sohbetten tek seferde 1 ile '.self::MAX_ACTION_QUANTITY.' adet arasında ekleyebilirim.'];
@@ -360,7 +401,7 @@ class ChatTools
     // store_id: stockQuantityKnown() ve sepet alanları için; external_id: tarayıcıdaki sepet isteği için;
     // image_url, page_url, requires_product_page: mağaza kartının fotoğrafı ve ürün sayfası (06 Tur 5b).
     private const CARD_COLUMNS = ['id', 'store_id', 'external_id', 'category_id', 'name', 'brand', 'color', 'price', 'stock',
-        'image_url', 'page_url', 'requires_product_page'];
+        'image_url', 'page_url', 'requires_product_page', 'price_requires_login'];
 
     // Kartın ilişkileri; varyantlar kayıt sırasıyla (değerlerin gösterim sırasını widget belirler).
     private function cardRelations(): array
@@ -379,10 +420,23 @@ class ChatTools
             'name' => $product->name,
             'brand' => $product->brand,
             'color' => $product->color,
-            'price' => $product->price,
+            'price' => self::cardPrice($product),
             'stock' => $product->stock,
             'stock_quantity_known' => $product->stockQuantityKnown(),
         ] + $this->cartFields($product);
+    }
+
+    // Gece işi 7c-2: mağaza ürününde fiyatı bayi girişine bağlıysa ya da 0 / boşsa kartta fiyat yok (null); "0,00 TL"
+    // yazılmaz. Site kartı (store_id null) değişmez.
+    public const PRICE_REQUIRES_LOGIN_REPLY = 'Bu ürünün fiyatı bayi girişiyle görünüyor; sohbetten sepete eklenemiyor.';
+
+    private static function cardPrice(Product $product): mixed
+    {
+        if ($product->store_id === null) {
+            return $product->price;
+        }
+
+        return $product->price_requires_login || (float) $product->price <= 0 ? null : $product->price;
     }
 
     // 06: mağaza ürününde tarayıcıdaki sepete ekleme için platformdaki kimlikler ve varyantlar (id = platformun
@@ -404,12 +458,12 @@ class ChatTools
                 'id' => $variant->external_id,
                 'options' => $variant->options,
                 'in_stock' => $variant->in_stock,
-                'price' => $variant->price ?? $product->price,
+                'price' => $product->price_requires_login ? null : ($variant->price ?? self::cardPrice($product)),
             ])->values()->all(),
             'image_url' => $product->image_url,
             'url' => $product->page_url,
             'requires_product_page' => (bool) $product->requires_product_page,
-        ];
+        ] + ($product->price_requires_login ? ['price_requires_login' => true] : []);
     }
 
     // 06 karar 2: renk (sohbetin state'inden) stokta olan bir varyantın seçenek değerine eşleşirse kart o değerle
@@ -590,6 +644,11 @@ class ChatTools
         return array_values(array_filter($cards, function (array $card) use ($filters, $gender, $index) {
             if ($gender !== null && $index->hasGenderNodes() && $card['category_id'] !== null
                 && $index->has((int) $card['category_id']) && ! $index->fitsGender((int) $card['category_id'], $gender)) {
+                return false;
+            }
+            $priced = ($filters['min_price'] ?? null) !== null || ($filters['max_price'] ?? null) !== null;
+            // 7c-2: fiyatı olmayan kart (bayi girişi, 0 / boş) fiyat süzgecine girmez.
+            if ($priced && ($card['price'] ?? null) === null) {
                 return false;
             }
             if (($filters['min_price'] ?? null) !== null && (float) $card['price'] < (float) $filters['min_price']) {
@@ -903,6 +962,11 @@ class ChatTools
 
         if (! empty($args['max_price'])) {
             $query->where('price', '<=', $args['max_price']);
+        }
+
+        // 7c-2: fiyat süzgecinde fiyatı gizli (bayi girişi) ve fiyatı 0 / boş mağaza ürünleri yer almaz.
+        if ((! empty($args['min_price']) || ! empty($args['max_price'])) && $this->storeId !== null) {
+            $query->where('price', '>', 0)->where('price_requires_login', false);
         }
 
         return $query;

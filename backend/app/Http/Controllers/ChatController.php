@@ -16,6 +16,7 @@ use App\Chat\ShownResultsFollowUp;
 use App\Http\Requests\ChatRequest;
 use App\Profile\ProfileHints;
 use App\Http\Requests\WidgetChatRequest;
+use App\Mcp\StoreAnalytics;
 use App\Models\ChatConversation;
 use App\Models\User;
 use App\Services\ChatTools;
@@ -36,6 +37,11 @@ class ChatController extends Controller
     // burada kodla eklenir.
 
     private const MAX_HISTORY_MESSAGES = 20;
+
+    // Gece işi 7c-1 (2026-12-01): bir önceki bot cevabı da "sonuç yok" ise aynı metin tekrarlanmaz (sadece widget).
+    public const REPEAT_NO_RESULT = 'Bunu da bulamadım. Şu kategorilere bakabilirsin:';
+
+    private ?ChatTools $repeatGuardTools = null;
 
     public function __invoke(ChatRequest $request, ModelGateway $model, ChatTools $tools)
     {
@@ -104,6 +110,7 @@ class ChatController extends Controller
         // Kişisel veri (inceleme, 2026-10-21): kayda ve modele maskeli metin gider (model geçmişi kayıttan okur);
         // koddaki karar akışı mesajın kendisiyle çalışır ama hafızaya (last_message) da maskelisi yazılır.
         $safeMessage = app(PersonalDataMasker::class)->mask($message);
+        $this->repeatGuardTools = $widget !== null ? $tools : null;
 
         $conversation->messages()->create([
             'role' => 'user',
@@ -504,12 +511,12 @@ if ($state['category_candidates'] === [] && $state['brand'] !== null && $hasOthe
         }
 
         if ($shownProducts !== []) {
+            // 7c-2: fiyatı bayi girişine bağlı (ya da 0 / boş) ürünün fiyatı modele verilmez (kartta da null).
             $products = array_map(fn (array $p) => [
                 'id' => $p['id'],
                 'name' => $p['name'],
                 'brand' => $p['brand'],
-                'price' => $p['price'],
-            ], array_values($shownProducts));
+            ] + ($p['price'] !== null ? ['price' => $p['price']] : []), array_values($shownProducts));
 
             $content .= "\n\nBu sohbette gösterilen ürünler (JSON): ".json_encode($products, JSON_UNESCAPED_UNICODE);
         }
@@ -528,6 +535,14 @@ if ($state['category_candidates'] === [] && $state['brand'] !== null && $hasOthe
 
     private function respond(ChatConversation $conversation, string $reply, array $products = [], ?array $question = null)
     {
+        // 7c-1: art arda ikinci "sonuç yok" → "Bunu da bulamadım…" + stoklu ürünü en çok yaprak kategoriler (kart yok).
+        if ($this->repeatGuardTools !== null && StoreAnalytics::isNoResultReply($reply) && $this->previousReplyWasNoResult($conversation)) {
+            $labels = $this->repeatGuardTools->popularLeafCategoryLabels($conversation->context['gender'] ?? null);
+            $reply = self::REPEAT_NO_RESULT;
+            $products = [];
+            $question = $labels === [] ? null : ['type' => 'categories', 'text' => $reply, 'options' => array_map(fn (string $label) => ['label' => $label], $labels)];
+        }
+
         $conversation->messages()->create([
             'role' => 'assistant',
             'content' => $reply,
@@ -546,6 +561,13 @@ if ($state['category_candidates'] === [] && $state['brand'] !== null && $hasOthe
         }
 
         return response()->json($payload);
+    }
+
+    private function previousReplyWasNoResult(ChatConversation $conversation): bool
+    {
+        $previous = $conversation->messages()->where('role', 'assistant')->latest('id')->value('content');
+
+        return is_string($previous) && StoreAnalytics::isNoResultReply($previous);
     }
 
     private function toolReply(?string $name, array $result): string

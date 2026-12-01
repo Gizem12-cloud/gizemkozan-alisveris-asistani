@@ -708,6 +708,27 @@ Bu iş için testleri Claude yazdı (Gizem onayı; CLAUDE.md'deki tests/ kuralı
 - **C2:** `shortenSpeech` (spokenReply.ts) sesli modun çıkışında: Özet tarifi kısa, sohbet içi son adım kısa yönerge.
 - **C3:** kod değişmedi (elle kontrol).
 
+### 7c-1 — "deri" araması (A10)
+- Kök: demo mağazada gömme / pgvector yoktu (H ile çözüldü); "deri" ürün sözlüğü kapısından anlamsal aramaya gidiyor.
+- Gömme yokken adla arama denendi, geri alındı: `SemanticSearchTest`'in iki beklentisi (gömme yok / hata → model) değişirdi.
+- Art arda "sonuç yok": `ChatController::respond` (yalnız widget) önceki asistan cevabı da `StoreAnalytics::isNoResultReply`
+  ise "Bunu da bulamadım. Şu kategorilere bakabilirsin:" + `ChatTools::popularLeafCategoryLabels` (en çok 4) seçenek
+  butonları; kart yok. "Bunu da bulamadım" NO_RESULT_REPLIES'ta (MCP analitiği saymaya devam eder).
+
+### 7c-2 — bayi girişine bağlı fiyat (Gizem'in kararı: tam)
+- Tespit katalog senkronunda, Tur 5b'nin zaten okuduğu ürün sayfasından (tek GET): **temaya özgü işaret** — ana ürün
+  bloğunda (`h1#product-title` → gizli `#product-id`) bayi girişi bağlantısı (`href` içinde "bayi-giris") ya da "fiyatını
+  görmek için" metni (v4 Tailwind Theme, demo mağaza). Yapısal öznitelik yok; uyarı "ilgili ürünler" kartlarında da
+  çıktığı için yalnız ana blok. Başka temada işaret değişebilir (özet satırında sayı 0'a düşerse kontrol). Kod
+  `app/Catalog/Tsoft/` içinde; ortak kod yalnız `price_requires_login` alanını bilir.
+- `products.price_requires_login` (boolean, varsayılan false). Sayfa okunamazsa mevcut ürün önceki değeri, yeni ürün false.
+- İşaretli üründe kart `price: null` + `price_requires_login: true` (varyant fiyatları null); widget "Fiyatı görmek için
+  bayi girişi gerekiyor", "Sepete ekle" ve seçenekler yok, bağlantılar aynen. Sohbetten / modelin add_to_cart'ıyla ekleme:
+  "Bu ürünün fiyatı bayi girişiyle görünüyor; sohbetten sepete eklenemiyor." (aksiyon yok). Modele giden gösterilen
+  ürünlerde fiyat yok. Fiyat süzgeci (sorgu ve kart süzgeci) ve "en ucuzu / en pahalısı" bu ürünleri ve fiyatı 0 / boş
+  mağaza ürünlerini dışarıda bırakır; fiyatı 0 / boş kartta fiyat satırı yok. Site kartı ve MCP değişmedi.
+- 778 (tanıtım, satışa kapalı, uyarısız) işaretlenmedi (SONRA).
+
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 
 ```

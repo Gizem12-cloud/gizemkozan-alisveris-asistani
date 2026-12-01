@@ -51,7 +51,9 @@ function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFo
   const meta = [product.brand, product.color].filter(Boolean).join(' · ');
   // Sepet verisi sadece mağaza ürünlerinde var (site kartı ve eski oturum kayıtları butonsuz kalır).
   const externalId = product.external_id;
-  const activeCart = cart !== null && externalId !== undefined && product.variants !== undefined ? cart : null;
+  // Gece işi 7c-2: fiyatı bayi girişine bağlı ürün sohbetten eklenmez — butonlar ve seçenekler yok, bağlantılar kalır.
+  const priceRequiresLogin = product.price_requires_login === true;
+  const activeCart = cart !== null && externalId !== undefined && product.variants !== undefined && !priceRequiresLogin ? cart : null;
   const price = activeCart ? displayPrice(product, selection) : { price: product.price, from: false };
   const quantity = requestedQuantity ?? 1;
 
@@ -138,10 +140,18 @@ function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFo
             <div className="tc-card-name">{product.name}</div>
           )}
           {meta && <div className="tc-card-meta">{meta}</div>}
-          <div className="tc-card-price">
-            {formatPrice(price.price)}
-            {price.from && <span className="tc-card-price-from">'den başlayan</span>}
-          </div>
+          {priceRequiresLogin ? (
+            <div className="tc-card-price-note">Fiyatı görmek için bayi girişi gerekiyor</div>
+          ) : (
+            // 7c-2: fiyatı 0 / boş kartta fiyat satırı yazılmaz ("0,00 TL" yok).
+            price.price !== null &&
+            Number(price.price) > 0 && (
+              <div className="tc-card-price">
+                {formatPrice(price.price)}
+                {price.from && <span className="tc-card-price-from">'den başlayan</span>}
+              </div>
+            )
+          )}
           <div className="tc-card-stock">{stockLabel(product)}</div>
         </div>
       </div>

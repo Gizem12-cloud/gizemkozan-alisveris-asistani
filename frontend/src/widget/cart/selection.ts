@@ -14,7 +14,7 @@ export type OptionAxis = { name: string; values: string[] };
 export type ValueState = 'available' | 'conflict' | 'soldout';
 
 // from: seçim tamamlanmadı ve kalan stoktaki varyantların fiyatı farklı → "…TL'den başlayan".
-export type DisplayPrice = { price: number | string; from: boolean };
+export type DisplayPrice = { price: number | string | null; from: boolean };
 
 // Harf bedenlerin bilinen sırası (giyim). Başka değerlerde sayı sırası ya da katalogdaki sıra kullanılır.
 const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', 'XXXL', '3XL'];

@@ -34,6 +34,10 @@ trait SyncsCatalog
             $this->info("{$result['requires_product_page']} ürün ürün sayfasında seçim istiyor (kartta \"Ürün sayfasında seç\").");
         }
 
+        if (($result['price_requires_login'] ?? 0) > 0) {
+            $this->info("{$result['price_requires_login']} ürünün fiyatı bayi girişiyle görünüyor (kartta fiyat ve \"Sepete ekle\" yok).");
+        }
+
         $unreadPages = count(array_filter($snapshot->products, fn ($product) => $product->requiresProductPage === null));
         if ($unreadPages > 0) {
             $this->warn("{$unreadPages} ürünün sayfası okunamadı; mevcut ürünler önceki değerini korudu, yeni ürünler \"Ürün sayfasında seç\" aldı.");

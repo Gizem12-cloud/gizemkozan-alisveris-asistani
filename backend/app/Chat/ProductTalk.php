@@ -351,6 +351,11 @@ final class ProductTalk
             return $this->reply("{$name} şu an stokta yok.");
         }
 
+        // Gece işi 7c-2: fiyatı bayi girişine bağlı ürün sohbetten sepete eklenmez (aksiyon yok).
+        if (($card['price_requires_login'] ?? false) === true) {
+            return $this->reply(ChatTools::PRICE_REQUIRES_LOGIN_REPLY, [$card]);
+        }
+
         if ($quantity < 1 || $quantity > self::MAX_QUANTITY) {
             return $this->reply('Sohbetten tek seferde 1 ile '.self::MAX_QUANTITY.' adet arasında ekleyebilirim.');
         }

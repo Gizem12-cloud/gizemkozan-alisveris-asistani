@@ -54,7 +54,9 @@ GUNLUK.md → "STATE.md sadeleştirmesi" girdisi. "KURALLAR", "Açık riskler", 
 - **S bitti** (sepet kilidi; Vitest 459/459; PHPUnit / eval / sınav / hız S + 7b + 7d sonunda bir kez).
 - **7b bitti** (B1, B2, B3, B4, B5, A4 [kod değişmedi, test], A8, A9, yazım toleransı; Vitest 497/497).
 - **7d bitti** (C1 kısmi — (1) ve (4) test beklentisiyle çelişti; C2; C3 elle kontrol). S + 7b + 7d ölçümü: PHPUnit 606/606, Vitest 507/507, eval 110/115, sınav 29/34, hız 1,75 sn.
-- **Sıradaki:** 7c-1 (deri).
+- **7c-1 bitti** (kök H; art arda sonuç yok → kategori önerisi; PHPUnit 609, geliştirme 112/117).
+- **7c-2 bitti** (777 işaretli; PHPUnit 616, Vitest 510, eval 112/117).
+- **Sıradaki:** 7a-1 (IntentRouter, saf taşıma).
 - **TABAN (H):** PHPUnit 598/598, Vitest 445/445, geliştirme YANLIŞ 2 · 110/115 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 1,73 sn (sınır 2,25).
 
 **Önceki (2026-12-01 — sipariş kartında iki gerileme; commit Gizem'de):** (1) Ödeme adımı atlanıyordu — kök: telefon cevabından kalan söz ödeme adımına taşınıp içinde birden çok yöntem geçse de gevşek eşleştirmeyle tek yönteme bağlanıyordu (botun okuduğu yöntem listesinin yankısı, "havale ya da kapıda"); tek kargo kendiliğinden seçildiği için telefon cevabının hemen ardından. Düzeltme: yöntem ancak cümlede TEK yöntem açıkça geçiyorsa seçilir; ödeme adımına cevap olmayan saklı söz atılır; "Geri" ile geriye gidilince saklı söz silinir (KARARLAR → "Sipariş kartı: ödeme adımı ve Özet düzenleme"). (2) Özet adımında satır başına − / + / × (sepet adaptörü), sonra taze cart/load; boşalınca kart kapanır, tek "Sepetin boşaldı.". Vitest 427 → **445/445** (eski testlerin hiçbiri değişmedi), PHPUnit 596/596, geliştirme YANLIŞ 2 · 110/115 · 3, sınav YANLIŞ 1 · 29/34 · 4, widget build 395,30 kB (gzip 119,06 kB). Mimari revizyonun 7. bölümü yarıda (aşağıdaki "Önceki").

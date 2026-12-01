@@ -22,6 +22,9 @@ final class ProductData
         // Sepete ekleme ürün sayfasında mı yapılmalı (ör. kişiselleştirme formu). null: sayfa okunamadı, bilinmiyor —
         // importer mevcut üründe önceki değeri korur, yeni üründe güvenli tarafı (true) seçer (06 Tur 5b, karar 2).
         public readonly ?bool $requiresProductPage = false,
+        // Gece işi 7c-2: fiyat bayi girişiyle görünüyor (sitede misafire fiyat ve "Sepete Ekle" yok). null: sayfa okunamadı —
+        // importer mevcut üründe önceki değeri korur, yeni üründe false.
+        public readonly ?bool $priceRequiresLogin = false,
     ) {
     }
 }

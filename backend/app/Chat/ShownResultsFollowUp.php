@@ -74,6 +74,12 @@ class ShownResultsFollowUp
             ];
         }
 
+        // 7c-2: fiyatı olmayan kartlar (bayi girişi, 0 / boş) fiyat sıralamasına girmez.
+        $matching = array_values(array_filter($matching, fn (array $card) => ($card['price'] ?? null) !== null));
+        if ($matching === []) {
+            return null;
+        }
+
         usort($matching, fn (array $a, array $b) => $intent === self::CHEAPEST
             ? (float) $a['price'] <=> (float) $b['price']
             : (float) $b['price'] <=> (float) $a['price']);
@@ -171,6 +177,10 @@ class ShownResultsFollowUp
         $brand = $filters['brand'] ?? null;
 
         if ($brand !== null && TurkishText::normalize((string) $card['brand']) !== TurkishText::normalize($brand)) {
+            return false;
+        }
+
+        if ((($filters['min_price'] ?? null) !== null || ($filters['max_price'] ?? null) !== null) && ($card['price'] ?? null) === null) {
             return false;
         }
 

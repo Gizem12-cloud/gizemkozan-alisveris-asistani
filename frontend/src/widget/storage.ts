@@ -200,7 +200,7 @@ function parseCard(p: unknown): ProductCard[] {
     typeof p.name !== 'string' ||
     !(p.brand === null || typeof p.brand === 'string') ||
     !(p.color === null || typeof p.color === 'string') ||
-    !(typeof p.price === 'number' || typeof p.price === 'string') ||
+    !(p.price === null || typeof p.price === 'number' || typeof p.price === 'string') ||
     typeof p.stock !== 'number' ||
     !(p.stock_quantity_known === undefined || typeof p.stock_quantity_known === 'boolean')
   ) {
@@ -222,6 +222,7 @@ function parseCard(p: unknown): ProductCard[] {
   if (p.image_url === null || typeof p.image_url === 'string') card.image_url = p.image_url;
   if (p.url === null || typeof p.url === 'string') card.url = p.url;
   if (typeof p.requires_product_page === 'boolean') card.requires_product_page = p.requires_product_page;
+  if (p.price_requires_login === true) card.price_requires_login = true;
   // Öneri sebebi (karşılama): kısa metin.
   if (typeof p.reason === 'string' && p.reason.trim() !== '') card.reason = p.reason.trim().slice(0, 60);
 
@@ -235,7 +236,7 @@ function isVariant(v: unknown): v is CardVariant {
     Array.isArray(v.options) &&
     v.options.every((o) => isRecord(o) && typeof o.name === 'string' && typeof o.value === 'string') &&
     typeof v.in_stock === 'boolean' &&
-    (typeof v.price === 'number' || typeof v.price === 'string')
+    (v.price === null || typeof v.price === 'number' || typeof v.price === 'string')
   );
 }
 

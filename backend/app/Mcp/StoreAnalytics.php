@@ -22,7 +22,20 @@ class StoreAnalytics
         'Bu adla bir ürün bulamadım',
         'Bu ürünü kataloğumda bulamadım',
         'Sana uygun ürünleri bulmam için',
+        // Gece işi 7c-1: art arda ikinci "sonuç yok" (kategori önerileriyle).
+        'Bunu da bulamadım',
     ];
+
+    public static function isNoResultReply(string $reply): bool
+    {
+        foreach (self::NO_RESULT_REPLIES as $prefix) {
+            if (str_starts_with($reply, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // Mağaza bilgisi ve alışveriş konuları (normalize kök → konu). Kategoriler mağazanın kendi ağacından eklenir.
     private const TOPICS = [

@@ -324,3 +324,8 @@ Sebep ikisinde de aynı: cevaplar yeni kategori isteği sayılıyor, state sıf�
 ## Kenarda bekleyen
 
 - `git stash`: "matchCategory iki gecisli duzeltme - eval ile test edilecek" — hâlâ duruyor (2026-09-25'te `git stash list` ile doğrulandı, tek kayıt). Test edilmedi. "Ayakkabı" tek kelime sorunu artık Dilim 2'nin (yedek aday kuralının yeniden tasarımı) kapsamında ele alınacak — stash'e dokunulmuyor, referans/başlangıç noktası olarak Dilim 2'de bakılacak. **2026-10-17:** stash'e bakıldı (`git stash show -p`, değiştirilmedi): kelime-içi eşleşme + kök kategori tercihi. Alanlar planı bu yaklaşımı geçersiz kılıyor (tam kelime + en özel düğüm + cinsiyet kelimesi atılmış bileşik adlar). Silinip silinmeyeceği Gizem'in kararı.
+
+## Gece işi (2026-12-01) — bekleyenler
+
+- **778 (Örnek Ürün 8 — Tanıtım Ürünü):** satışa kapalı ama sayfada bayi uyarısı yok; ürün sayfasında gizli fiyat alanı (`#product-price`) yok. Bot kartta 999 TL ve "Sepete ekle" gösteriyor, eklemeyi T-Soft reddediyor ("Bu Ürün Satışa Kapalıdır" → karar K). Tespit için işaret seçimi (fiyat alanının yokluğu mu, vitrin API'sinde başka bir alan mı) Gizem'in kararı.
+

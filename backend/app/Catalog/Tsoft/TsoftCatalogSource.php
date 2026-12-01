@@ -139,7 +139,8 @@ class TsoftCatalogSource implements CatalogSource
             inStock: (bool) ($attributes['availableForSale'] ?? false),
             variants: $variantData,
             pageUrl: $pageUrl,
-            requiresProductPage: $this->requiresProductPage($storeUrl.$pageUrl, $externalId),
+            requiresProductPage: ($page = $this->readProductPage($storeUrl.$pageUrl, $externalId))['requires_product_page'],
+            priceRequiresLogin: $page['price_requires_login'],
         );
     }
 
@@ -184,7 +185,10 @@ class TsoftCatalogSource implements CatalogSource
     // taşıyan `data-toggle="personalization"` öğesi var (v4 teması: data-product="780" data-form="16"; ürün paketi
     // 781 de aynı işaretle). Başka bir ürünün formu (data-product farklı) sayılmaz. Herkese açık sayfa, oturumsuz ve
     // çerezsiz okunur. Okunamazsa null (bilinmiyor): senkron düşmez, importer karar verir.
-    private function requiresProductPage(string $url, string $externalId): ?bool
+    // Ürün sayfası bir kez okunur (GET, oturumsuz): kişiselleştirme işareti (Tur 5b) ve bayi girişi uyarısı (gece işi 7c-2).
+    // Okunamazsa ikisi de null (bilinmiyor).
+    /** @return array{requires_product_page: ?bool, price_requires_login: ?bool} */
+    private function readProductPage(string $url, string $externalId): array
     {
         try {
             $response = Http::accept('text/html')
@@ -192,14 +196,21 @@ class TsoftCatalogSource implements CatalogSource
                 ->timeout(15)
                 ->get($url);
         } catch (ConnectionException) {
-            return null;
+            return ['requires_product_page' => null, 'price_requires_login' => null];
         }
 
         if (! $response->successful()) {
-            return null;
+            return ['requires_product_page' => null, 'price_requires_login' => null];
         }
 
-        preg_match_all('/<[^>]*\bdata-toggle=["\']personalization["\'][^>]*>/i', $response->body(), $tags);
+        $html = $response->body();
+
+        return ['requires_product_page' => $this->requiresProductPage($html, $externalId), 'price_requires_login' => self::priceRequiresLogin($html)];
+    }
+
+    private function requiresProductPage(string $html, string $externalId): bool
+    {
+        preg_match_all('/<[^>]*\bdata-toggle=["\']personalization["\'][^>]*>/i', $html, $tags);
 
         foreach ($tags[0] as $tag) {
             if (preg_match('/\bdata-product=["\']([^"\']*)["\']/i', $tag, $match) && $match[1] === $externalId) {
@@ -208,6 +219,23 @@ class TsoftCatalogSource implements CatalogSource
         }
 
         return false;
+    }
+
+    // Gece işi 7c-2 — TEMAYA ÖZGÜ işaret (v4 "Tailwind Theme", demo mağaza 2026-12-01; KARARLAR): sitede misafire fiyatı
+    // gizlenen üründe sayfanın ana ürün bloğunda (h1#product-title ile gizli #product-id alanı arası) "Ürün fiyatını görmek
+    // için Bayi Girişi yapınız" uyarısı ve bayi girişi sayfası bağlantısı var; normal ve tanıtım (satışa kapalı) ürünlerde
+    // yok. Yapısal bir öznitelik bulunamadı (uyarı div'inin data-qa'sı yok). Aynı uyarı "ilgili ürünler" kaydırıcısındaki
+    // başka bir ürünün kartında da çıkabildiği için yalnız ana blok taranır. Ana blok bulunamazsa false.
+    public static function priceRequiresLogin(string $html): bool
+    {
+        $start = strpos($html, 'id="product-title"');
+        $end = $start === false ? false : strpos($html, 'id="product-id"', $start);
+        if ($start === false || $end === false) {
+            return false;
+        }
+        $block = substr($html, $start, $end - $start);
+
+        return preg_match('/href=["\'][^"\']*bayi-giris/i', $block) === 1 || str_contains($block, 'fiyatını görmek için');
     }
 
     /**

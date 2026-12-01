@@ -1287,3 +1287,13 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 - 7d: C1 kısmi (`isListEcho`, söz kesme yankısı süzgeci; (1) ve (4) test beklentisi yüzünden yapılmadı), C2 (`shortenSpeech`), C3 elle kontrol. Testler: voiceEchoFilter (7), voiceSpeechLength (3).
 - Ölçüm (S + 7b + 7d sonunda): PHPUnit 606/606, Vitest 507/507, lint / tsc temiz, geliştirme 110/115 · YANLIŞ 2 · 3, sınav 29/34 · YANLIŞ 1 · 4, hız 1,75 sn; widget build 405,5 kB.
 
+### Gece işi — 7c-1: "deri" araması
+
+- Kök: demo'da gömme yoktu (H ile çözüldü; H'den sonra "deri" anlamsal aramayla 4 deri ürün gösteriyor). Gömme yokken adla arama denendi, SemanticSearchTest beklentisiyle çeliştiği için geri alındı.
+- Art arda "sonuç yok" cevabı tekrarlanmıyor: "Bunu da bulamadım. Şu kategorilere bakabilirsin:" + en popüler 4 yaprak kategori (`ChatTools::popularLeafCategoryLabels`, `StoreAnalytics::isNoResultReply`). Test `RepeatNoResultTest` (3). Eval: "deri", "deri çanta" (117 cümle, 112 doğru).
+
+### Gece işi — 7c-2: bayi girişine bağlı fiyat
+
+- İşaret: ana ürün bloğundaki bayi girişi uyarısı (temaya özgü). `products.price_requires_login` migration'ı, senkron, kart, sohbetten / modelden ekleme, modele giden liste, fiyat süzgeci ve sıralaması, widget kartı. Demo'da 777 işaretli, 771 ve 778 değil.
+- Testler: `DealerPriceTest` (7), `dealerPriceCard.test.tsx` (3). PHPUnit 616/616, Vitest 510/510; eval 112/117, sınav 29/34.
+

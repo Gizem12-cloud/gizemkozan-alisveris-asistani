@@ -37,7 +37,8 @@ export function replySpeech(message: WidgetMessage): string {
 
 export function productSummary(products: ProductCard[]): string {
   const item = (product: ProductCard) => {
-    const price = speakPrice(product.price);
+    // 7c-2: fiyatı olmayan kart (bayi girişi, 0 / boş) fiyatsız okunur.
+    const price = product.price === null || Number(product.price) <= 0 ? '' : speakPrice(product.price);
     return price ? `${product.name.trim()}, ${price}` : product.name.trim();
   };
 

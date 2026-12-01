@@ -316,6 +316,12 @@
   color: var(--tc-muted);
 }
 
+/* Gece işi 7c-2: fiyatı bayi girişiyle görünen üründe fiyat yerine not. */
+.tc-card-price-note {
+  font-size: 12px;
+  color: var(--tc-muted);
+}
+
 .tc-card-meta {
   margin-bottom: 4px;
 }

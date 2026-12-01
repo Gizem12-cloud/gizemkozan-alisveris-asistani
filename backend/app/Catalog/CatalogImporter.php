@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 class CatalogImporter
 {
     /**
-     * @return array{categories: int, products: int, variants: int, skipped: list<string>, deactivated: int, deactivated_categories: int, requires_product_page: int}
+     * @return array{categories: int, products: int, variants: int, skipped: list<string>, deactivated: int, deactivated_categories: int, requires_product_page: int, price_requires_login: int}
      */
     public function import(Store $store, CatalogSnapshot $snapshot): array
     {
@@ -55,6 +55,13 @@ class CatalogImporter
                     $product->requires_product_page = true;
                 }
 
+                // 7c-2: bayi girişine bağlı fiyat — sayfa okunamadıysa (null) mevcut ürün önceki değerini korur, yeni ürün false.
+                if ($data->priceRequiresLogin !== null) {
+                    $product->price_requires_login = $data->priceRequiresLogin;
+                } elseif (! $product->exists) {
+                    $product->price_requires_login = false;
+                }
+
                 $product->save();
 
                 $variantCount += $this->importVariants($product, $data->variants);
@@ -73,6 +80,10 @@ class CatalogImporter
                 'requires_product_page' => Product::where('store_id', $store->id)
                     ->where('is_active', true)
                     ->where('requires_product_page', true)
+                    ->count(),
+                'price_requires_login' => Product::where('store_id', $store->id)
+                    ->where('is_active', true)
+                    ->where('price_requires_login', true)
                     ->count(),
             ];
         });
