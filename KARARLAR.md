@@ -638,6 +638,27 @@ Görev: asistanın mimarisini bölümler hâlinde yeniden düzenlemek (0 hazırl
 - **A2:** ad araması sonuç vermezse renk / beden sözleri atılıp tekrar aranır. **A5:** adda geçen varyant değeri etikette tekrarlanmaz. **A6:** başarısız denemedeki renk / beden sözleri bir tur `context.remembered_options`'ta. **A7:** sipariş komut sözcüklerinde OSA yazım toleransı (aynı uzunluk + kök ≥ 7 → ≤ 2; değilse uzunluk farkı ≤ 1 ve ≤ 1 — "tamam" "tamamla" olmaz). **B6:** widget.js ETag + `Cache-Control: public, no-cache` → değişmediyse 304.
 - Kalanlar: STATE.md → Şu an.
 
+## Gece işi (2026-12-01; Gizem'in gece promptu, aşama aşama) — UYGULANIYOR
+
+Sıra: H → T → S → 7b → 7d → 7c-1 → 7c-2 → 7a-1 → 8b → 8c → 8a → 7a-2. Her aşamanın anlık görüntüsü repo dışında
+(`~/desktop/projeler/gece-yedek/asama-<ad>/`: patch + değişen dosyaların kopyası + liste); geri alma = son yeşil görüntüye dönmek.
+Bu iş için testleri Claude yazdı (Gizem onayı; CLAUDE.md'deki tests/ kuralının bu iş için istisnası).
+
+### H — demo yığını pgvector'e geçti
+- Ön kontrol: demo konteyneri 18.6 / Alpine 3.24.1, imaj özeti Dockerfile'daki FROM özetiyle aynı → Dockerfile değişmedi.
+  Ana veritabanında 5 migration bekliyordu (2026_11_24_100001-100005; widget mesajları `chat_messages.store_id` yüzünden
+  500 dönebilirdi). Yedek `~/desktop/projeler/yedek/demo-20261201-0622.dump` (pg_restore -l ile doğrulandı).
+- `sail build pgsql` + `up -d pgsql`: aynı volume (`backend_sail-pgsql`), satır sayıları birebir, `vector` 0.8.7. Sonra `migrate`
+  (seed yok), backfill denetimi temiz; `catalog:sync/embed 1-2`, `store:docs-sync 1-2`.
+- **RAG maskesi (H5):** `StoreInfo::answer` artık maskeli mesajı alır (modele, iz kaydına ham numara / e-posta gitmez).
+  Maskenin yer tutucuları (`PersonalDataMasker::PLACEHOLDERS`) konu tespitinde, bulma sorgusunda, kapsama hesabında,
+  alıntı seçiminde ve önerilen sayfa seçiminde atılır (`PersonalDataMasker::withoutPlaceholders`). Bulma sorgusu promptta
+  açıkça sayılmamıştı; "aynı sorunun kişisel verisiz hâliyle aynı sayfa" şartı için en dar seçenek olarak eklendi.
+  Kişisel veri yokken sonuç birebir aynı. Test: `RagPersonalDataMaskingTest`.
+- Demo mağazanın bilgi sayfaları T-Soft şablon metni: Teslimat Koşulları'nda "[X] iş günü", "[X TL] ve üzeri", Gizlilik'te
+  "[Şirket Ünvanı]", "[email@siteadiniz.com]" sayfanın HTML'inde de yer tutucu → okuma hatası değil, kod değişmedi. RAG
+  açıldığı için kargo ücreti / teslim süresi sorularına "bulamadım + sayfa" ya da alıntı gelir (mağaza sayfaları doldurmalı).
+
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 
 ```

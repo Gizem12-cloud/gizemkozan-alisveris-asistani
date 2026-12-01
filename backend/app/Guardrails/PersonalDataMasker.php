@@ -18,6 +18,10 @@ final class PersonalDataMasker
     public const CARD = '[kart no gizlendi]';
     public const CODE = '[kod gizlendi]';
 
+    // Gece işi H5 (2026-12-01): maskenin yer tutucuları. Konu tespiti / kapsama / bulma gibi kelimeye bakan kod adımları
+    // bunları saymaz (withoutPlaceholders); mesajda kişisel veri yokken sonuç birebir aynı kalır.
+    public const PLACEHOLDERS = [self::EMAIL, self::PHONE, self::NATIONAL_ID, self::CARD, self::CODE];
+
     private const EMAIL_PATTERN = '/[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)*\.\p{L}{2,}/u';
 
     // Cep: (+90 / 90 / 0)? 5XX XXX XX XX; sabit hat: (+90 / 90 / 0) zorunlu + [2-4]XX XXX XX XX. Ayraç: boşluk, nokta, tire.
@@ -54,6 +58,11 @@ final class PersonalDataMasker
         }
 
         return $masked;
+    }
+
+    public static function withoutPlaceholders(string $text): string
+    {
+        return str_replace(self::PLACEHOLDERS, ' ', $text);
     }
 
     // T.C. kimlik no algoritması: 11 hane, ilki 0 değil; 10. hane = ((1+3+5+7+9)*7 − (2+4+6+8)) mod 10;

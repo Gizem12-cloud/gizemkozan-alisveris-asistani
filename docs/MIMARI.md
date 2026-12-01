@@ -599,3 +599,11 @@ Ana klasördeki demo yığınında konteyner adı `backend-laravel.test-1`, demo
 - Kod: `app/Mcp/{StoreAnalytics.php, Servers/MagazaServer.php, Tools/*.php}`, `routes/ai.php`, `config/services.php` → `mcp`.
 - Testler: `tests/Feature/McpServerTest.php`.
 
+## 14. Gece işi (2026-12-01)
+
+### 14.1 Demo yığını ve RAG maskesi (H)
+Demo mağazanın Postgres'i pgvector'lü imajda (aynı 18.6 tabanı, aynı volume). Mağaza bilgisi (RAG) dalında veri akışı:
+mesaj → `PersonalDataMasker::mask` (kayıt) → `StoreInfo::matches` (konu; yer tutucular atılmış metin) → `StoreInfo::answer(maskeli)`
+→ bulma (`StoreKnowledge::search`, yer tutucular atılmış metin) → kapsama → model (system: parçalar; user: MASKELİ mesaj)
+→ sayı / yer tutucu doğrulaması → kaynak bağlantısı kodla. `chat_traces.input_summary` maskeli (zaten öyleydi; artık girdi de maskeli).
+

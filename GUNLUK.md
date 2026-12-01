@@ -1259,3 +1259,13 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 - Kök araması: kart tek başına (gerçek T-Soft adaptörü, sahte mağaza, tek kargo), tam widget simülasyonu (bayrak açık / kapalı, yazılı diziler), geliştirme sayfasında gerçek tarayıcı (iki ardışık akış) ve 693 yazılı / buton kombinasyonu — ödeme yalnızca cümlede yöntem geçince atlanıyordu; içinde iki yöntem geçen cümle (yöntem listesinin yankısı, "havale ya da kapıda ödeme") de tek yönteme bağlanıyordu → kök. Kararlar: KARARLAR.md → "Sipariş kartı: ödeme adımı ve Özet düzenleme".
 - Değişen: `frontend/src/widget/flows/CheckoutCard.tsx` (`namedPayments`, saklı söz kuralları, Özet satırları), `flows/useFlows.tsx` (`cart`, `emptiedCheckout`, `EMPTIED_TEXT`), `WidgetChat.tsx` (sepet adaptörü akışlara), `CartViews.tsx` (`CartLineRow`, `NOT_CHANGED` dışa açıldı). Yeni testler: `checkoutPaymentStep.test.tsx` 12, `checkoutSummaryEdit.test.tsx` 6 → Vitest 427 → 445/445; eski testlerin beklentisi değişmedi. PHPUnit 596/596; eval değişmedi. Widget build 395,30 kB (gzip 119,06 kB).
 - STATE.md'ye "Korunacak davranışlar (Gizem onaylı)" bölümü; KARARLAR.md → Çalışma kuralları'na kural.
+
+### Gece işi (2026-12-01) — H: demo yığını pgvector + RAG maskesi
+
+- Ön kontrol (salt okuma): 550f6c9, temiz; 5 bekleyen migration; 18.6 / Alpine 3.24.1, imaj özeti Dockerfile ile aynı; NULL mağazalı ziyaretçi sohbeti 0.
+- Yedek `~/desktop/projeler/yedek/demo-20261201-0622.dump` (pg_restore -l hatasız). İmaj geçişi: satır sayıları önce / sonra aynı (products 363, product_variants 1026, chat_conversations 142, chat_messages 1024, widget_events 87…), vector 0.8.7.
+- migrate (5 migration), backfill denetimi 0 / 0 / 0. catalog:sync 1-2, catalog:embed 1-2 (74 + 89), store:docs-sync 1 (5 sayfa, 7 parça), 2 (4 sayfa, 13 parça; yer tutucular sayfanın kendisinde).
+- RAG maskesi: `ChatController` RAG dalında `$safeMessage`; `PersonalDataMasker::PLACEHOLDERS` + `withoutPlaceholders`; `StoreInfo` konu / bulma / kapsama / alıntı / sayfa önerisinde yer tutucuları atar. Yeni test `RagPersonalDataMaskingTest` (2).
+- Geliştirme seti worktree'deki 115 cümleye çıkarıldı (88'in hepsi içinde; eski dosya `gece-yedek/gelistirme-88.json`).
+- TABAN: PHPUnit 598/598, Vitest 445/445, geliştirme YANLIŞ 2 · 110/115 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 1,73 sn (5 ortancanın toplamı).
+

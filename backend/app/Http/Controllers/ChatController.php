@@ -147,7 +147,7 @@ if ($tools->matchCartIntent($message)) {
 // Mimari revizyon 5 (sadece widget): mağaza bilgisi sorusu ("iade süresi kaç gün", "kargo ne kadar") — mağazanın sayfa
 // parçalarıyla (RAG) cevap + kaynak; bulunamazsa uydurmaz, ilgili sayfayı söyler. Mağazanın bilgi sayfası yoksa akış sürer.
 if ($widget !== null && app(StoreInfo::class)->matches($message, $filters)
-    && ($info = app(StoreInfo::class)->answer($widget->store, $message, $conversation->id, $model)) !== null) {
+    && ($info = app(StoreInfo::class)->answer($widget->store, $safeMessage, $conversation->id, $model)) !== null) {
     $response = $this->respond($conversation, $info['reply']);
 
     return $response->setData([...$response->getData(true), 'sources' => $info['sources']]);

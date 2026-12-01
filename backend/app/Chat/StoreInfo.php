@@ -6,6 +6,7 @@ use App\AI\ModelGateway;
 use App\AI\ModelRequest;
 use App\AI\ModelUnavailable;
 use App\AI\Skills\SkillRegistry;
+use App\Guardrails\PersonalDataMasker;
 use App\Knowledge\StoreKnowledge;
 use App\Models\Store;
 use App\Services\TurkishText;
@@ -38,7 +39,7 @@ class StoreInfo
             return false;
         }
 
-        $normalized = ' '.implode(' ', TurkishText::words($message)).' ';
+        $normalized = ' '.implode(' ', TurkishText::words(PersonalDataMasker::withoutPlaceholders($message))).' ';
         foreach (self::TOPICS as $topic) {
             if (str_contains($normalized, ' '.$topic)) {
                 return true;
@@ -59,7 +60,7 @@ class StoreInfo
             return [];
         }
 
-        $chunks = $this->knowledge->search($store, $message, 4);
+        $chunks = $this->knowledge->search($store, PersonalDataMasker::withoutPlaceholders($message), 4);
         $best = max(array_column($chunks, 'similarity') ?: [0.0]);
 
         return $best >= (float) config('services.ai.rag.min_similarity', 0.55) ? $chunks : [];
@@ -176,7 +177,7 @@ class StoreInfo
     private function covered(array $chunks, string $message): bool
     {
         // Fiil çekimleri sayılmaz ("yapıyor musunuz", "ulaşırım", "edilir"): kapsama konunun isimleriyle ölçülür.
-        $terms = array_values(array_filter(TurkishText::words($message), fn (string $word) => mb_strlen($word) >= 4
+        $terms = array_values(array_filter(TurkishText::words(PersonalDataMasker::withoutPlaceholders($message)), fn (string $word) => mb_strlen($word) >= 4
             && ! in_array($word, ['nedir', 'nasil', 'kadar', 'zaman', 'acaba', 'lutfen', 'sizin', 'sizde', 'miyim', 'misiniz', 'musunuz', 'icin', 'olan', 'var', 'yok'], true)
             && preg_match('/(yor|yorum|yoruz|yorsunuz|abilir|ebilir|abilirim|ebilirim|ilir|ilirim|irim|urum|arim|erim|ayim|eyim|sunuz|siniz|miyim|muyum)$/u', $word) !== 1));
 
@@ -204,6 +205,7 @@ class StoreInfo
     // sonraki cümle, olduğu gibi. Başlık satırları tek başına alıntılanmaz.
     private function quote(array $chunks, string $message): ?array
     {
+        $message = PersonalDataMasker::withoutPlaceholders($message);
         $terms = array_filter(TurkishText::words($message), fn (string $w) => mb_strlen($w) >= 4);
         $quantity = preg_match('/\b(kac|ne kadar|ne zaman|sure|ucret|fiyat)/u', implode(' ', TurkishText::words($message))) === 1;
         $candidates = [];
@@ -254,7 +256,7 @@ class StoreInfo
     /** @return array{reply: string, sources: list<array{title: string, url: string}>, found: bool} */
     private function notFound(Store $store, string $message, ?array $near = null): array
     {
-        $page = $near !== null ? ['title' => $near['title'], 'url' => $near['url']] : $this->knowledge->pageFor($store, $message);
+        $page = $near !== null ? ['title' => $near['title'], 'url' => $near['url']] : $this->knowledge->pageFor($store, PersonalDataMasker::withoutPlaceholders($message));
 
         if ($page === null) {
             return ['reply' => 'Bu bilgiyi mağazanın sayfalarında bulamadım; mağazanın iletişim sayfasından sorabilirsin.', 'sources' => [], 'found' => false];
