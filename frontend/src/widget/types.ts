@@ -117,4 +117,7 @@ export type WidgetMessage = {
   flow?: FlowRef;
   // Mesajın altındaki bağlantı (ör. sipariş sonrası "Siparişlerim"); sadece aynı sitenin yolu ya da #.
   link?: { label: string; url: string };
+  // Gece işi B3: sipariş kartının yakaladığı müşteri mesajı — oturum kaydına metni yerine bu yazılır ("[adres bilgisi]",
+  // "[telefon]"); kendisi kaydedilmez.
+  storeAs?: string;
 };

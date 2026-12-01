@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { sendWidgetMessage, WidgetApiError } from './api';
 import { cartAdapterFor } from './cart/adapters';
+import { checkoutAdapterFor } from './checkout/adapters';
 import type { WidgetConfig } from './config';
 import { readPageContext } from './platforms';
 import { CartAddLine, CartListView } from './CartViews';
 import { favoritesAdapterFor } from './favorites/adapters';
 import { FavoritesView } from './FavoritesView';
 import { BACK_TO_SUMMARY, CART_LOCKED_TEXT } from './flows/texts';
-import { checkoutAfter, useFlows } from './flows/useFlows';
+import { checkoutAfter, ON_ORDER_PAGE_TEXT, useFlows } from './flows/useFlows';
 import { knownNames, runLocalCommand } from './localCommands';
 import { newMessageId } from './messageId';
 import { fetchHistoryConversation } from './history';
@@ -144,12 +145,22 @@ function WidgetChat({ config, initialSession }: Props) {
       cartLocked: flows.cartLocked,
     });
     if (local) {
-      const user: WidgetMessage = { id: newMessageId(), role: 'user', content: text };
+      const user: WidgetMessage = { id: newMessageId(), role: 'user', content: text, ...(local.storeAs ? { storeAs: local.storeAs } : {}) };
       const answer: WidgetMessage | null = local.reply ? { id: newMessageId(), role: 'assistant', content: local.reply } : null;
       setMessages((prev) => {
         const index = lastBefore === undefined ? -1 : prev.findIndex((m) => m.id === lastBefore);
         const at = lastBefore === undefined ? 0 : index < 0 ? prev.length : index + 1;
-        return [...prev.slice(0, at), user, ...prev.slice(at), ...(answer ? [answer] : [])];
+        const placed = [...prev.slice(0, at), user, ...prev.slice(at), ...(answer ? [answer] : [])];
+        // Gece işi A9: komutu açık sipariş kartı işlediyse (adım değişti) kart müşterinin balonunun altına taşınır —
+        // kullanıcının mesajıyla açılan kart balonun üstünde kalmasın. Kart kapandıysa (Vazgeç, tamamlandı) yerinde kalır.
+        if (!local.fromCard) return placed;
+        const userIndex = placed.indexOf(user);
+        const cardIndex = placed.findIndex((m, i) => i < userIndex && m.flow?.type === 'checkout' && m.flow.done !== true && m.flow.completed !== true);
+        if (cardIndex < 0 || placed.slice(cardIndex + 1).some((m) => m.flow)) return placed;
+        const card = placed[cardIndex];
+        const without = placed.filter((_, i) => i !== cardIndex);
+        const after = without.indexOf(user) + 1;
+        return [...without.slice(0, after), card, ...without.slice(after)];
       });
       if (spoken === undefined) setInput('');
       if (local.reply !== null && !local.reply.startsWith('Önceki sohbetlerin')) setShowHistory(false);
@@ -220,12 +231,16 @@ function WidgetChat({ config, initialSession }: Props) {
         flows.afterReply(res.actions, flowBefore, { platform: res.platform ?? platform, adding });
         // Sepete eklemede okunacak: eklemenin sonucu + mağazanın güncel sepeti. Sipariş kartı açıldıysa kartın ilk adımı.
         const startsCheckout = res.actions.some((action) => action.type === 'start_checkout');
+        // B5: ödeme sayfasında sipariş isteğine tek mesaj (okunan da o).
+        const onOrderPage = startsCheckout && checkoutAdapterFor(res.platform ?? platform)?.isOrderPage() === true;
         const speech = adding && cartAdd && adapter
           ? adding.then((result) => addedSpeech(result, cartAdd, adapter))
-          : startsCheckout && (spoken !== undefined || dictated)
-            ? flows.describeCard().then((step) => [res.reply, step].filter(Boolean).join(' '))
-            : undefined;
-        if (dictated) void (speech ?? spokenReply(reply, adapter)).then((text) => voice.announce(text));
+          : onOrderPage
+            ? ON_ORDER_PAGE_TEXT
+            : startsCheckout && (spoken !== undefined || dictated)
+              ? flows.describeCard().then((step) => [res.reply, step].filter(Boolean).join(' '))
+              : undefined;
+        if (dictated) void Promise.resolve(speech ?? spokenReply(reply, adapter)).then((text) => voice.announce(text));
         return { message: reply, cart: adapter, ...(speech ? { speech } : {}) };
       }
     } catch (err) {
@@ -313,7 +328,8 @@ function WidgetChat({ config, initialSession }: Props) {
     if (!cart) return 'Sepet bu sayfada kullanılamıyor.';
     if (flows.cartLocked) {
       showCartLocked();
-      return null;
+      // Boş metin: işlendi ama geri alınmadı (satır "eklendi" kalır, satırda hata yazılmaz).
+      return '';
     }
 
     try {
@@ -426,6 +442,8 @@ function WidgetChat({ config, initialSession }: Props) {
                         onCartChanged={bumpCart}
                         onFocus={(productId, selection) => setFocus({ productId, options: selection })}
                         onLocked={flows.cartLocked ? showCartLocked : null}
+                        onUndo={undoCartAdd}
+                        onShowCart={showCart}
                         favorite={
                           favorites && p.external_id
                             ? { active: favoriteIds.has(p.external_id), onToggle: () => void toggleFavorite(p) }
@@ -445,6 +463,7 @@ function WidgetChat({ config, initialSession }: Props) {
                       onCheckout={flows.startCheckout}
                       onLoaded={(contents) => rememberCartSummary(m.id, contents)}
                       paymentLock={flows.cartLocked ? { onBackToSummary: flows.backToSummary } : null}
+                      orderPage={checkoutAdapterFor(platform)?.isOrderPage() === true}
                     />
                   ) : (
                     <CartLink url={cart?.cartUrl() ?? null} />

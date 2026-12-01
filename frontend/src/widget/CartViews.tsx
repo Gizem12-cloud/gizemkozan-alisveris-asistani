@@ -111,6 +111,7 @@ export function CartListView({
   onCheckout,
   onLoaded,
   paymentLock = null,
+  orderPage = false,
 }: {
   cart: CartAdapter;
   version: number;
@@ -118,6 +119,8 @@ export function CartListView({
   onCheckout?: () => void;
   // Gece işi S: sipariş akışında ödeme seçildi — liste salt okunur, not + [Özet'e dön] (mağazaya sepet isteği gitmez).
   paymentLock?: { onBackToSummary: () => void } | null;
+  // Gece işi B4: mağazanın ödeme sayfasında liste her zaman salt okunur (kilitli sepetin notu + sitenin sepet sayfası).
+  orderPage?: boolean;
   // Liste okununca (mesaja kısa özet yazılır: liste kapanınca "Sepetin: 4 ürün · 2.448,70 TL").
   onLoaded?: (contents: CartContents) => void;
 }) {
@@ -191,7 +194,8 @@ export function CartListView({
   }
 
   const { lines } = state.contents;
-  const locked = state.contents.locked === true || paymentLock !== null;
+  const siteLocked = state.contents.locked === true || orderPage;
+  const locked = siteLocked || paymentLock !== null;
 
   return (
     <div className="tc-cart-list" aria-busy={busy}>
@@ -200,7 +204,7 @@ export function CartListView({
         {cartSummaryText(state.contents)}
       </div>
       {error && <div className="tc-cart-result tc-cart-error" role="alert">{error}</div>}
-      {state.contents.locked === true && <div className="tc-cart-list-note">Ödeme adımındasın; sepeti değiştirmek için sitenin sepet sayfasına dönebilirsin.</div>}
+      {siteLocked && <div className="tc-cart-list-note">Ödeme adımındasın; sepeti değiştirmek için sitenin sepet sayfasına dönebilirsin.</div>}
       {lines.length > 0 && (
         <ul className="tc-cart-lines">
           {lines.map((line) => (
@@ -218,7 +222,7 @@ export function CartListView({
       <div className="tc-cart-list-footer">
         {cartUrl && <a className="tc-cart-link" href={cartUrl}>Sepete git</a>}
       </div>
-      {paymentLock && state.contents.locked !== true && (
+      {paymentLock && !siteLocked && (
         <>
           <div className="tc-cart-list-note">{CART_LOCKED_TEXT}</div>
           <div className="tc-flow-actions">

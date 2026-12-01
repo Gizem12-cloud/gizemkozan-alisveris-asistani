@@ -159,6 +159,44 @@ export function ordinalIn(text: string): number | null {
   return null;
 }
 
+// Gece işi B1 (2026-12-01): adres adımında sıra sözü. Tarayıcının sesli tanıması "birinci adres"i "1 adres" diye yazıyor;
+// "bir numara", "1 numaralı adres" de o sıradaki adres. Sadece adres adımında kullanılır — ordinalIn'in genel davranışı
+// değişmez ("adedini 2 yap" 2. satırı seçmez). Cümlenin başındaki sayı + adres / numara sözü; yoksa ordinalIn.
+const ADDRESS_ORDINAL_WORDS = ['adres', 'numara', 'nolu', 'no'];
+export function addressOrdinalIn(text: string): number | null {
+  const ordinal = ordinalIn(text);
+  if (ordinal !== null) return ordinal;
+  const words = wordsOf(text);
+  if (words.length < 2) return null;
+  // "bir adres daha ekle", "yeni bir adres": sıra değil.
+  if (words.some((word) => ['ekle', 'yeni', 'daha', 'baska', 'degil', 'degistir', 'duzenle'].some((stop) => word.startsWith(stop)))) return null;
+  const first = /^\d{1,2}$/.test(words[0]) ? Number(words[0]) : (NUMBER_WORDS[words[0]] ?? null);
+  if (first === null || first < 1) return null;
+  return ADDRESS_ORDINAL_WORDS.some((word) => words[1] === word || (word.length > 2 && words[1].startsWith(word))) ? first - 1 : null;
+}
+
+// Adres sıra sözünün kelimeleri (ileri sarmada kalan sözden atılır).
+export const ADDRESS_ORDINAL_FILLER = ['bir', 'iki', 'uc', 'dort', 'bes', 'numara', 'numarali', 'nolu', 'no'];
+
+// Gece işi B2: en çok sözü uyan seçenekler (eşitlikte hepsi; sıra sözleri ve dolgu sayılmaz). Uyan yoksa [].
+export function topChoices(text: string, choices: string[][]): number[] {
+  const spoken = wordsOf(text).filter((word) => !FILLER.has(word) && !isOrdinalWord(word));
+  if (spoken.length === 0) return [];
+  const scores = choices.map((labels) => {
+    const choiceWords = labels.flatMap(wordsOf);
+    return spoken.filter((word) => choiceWords.some((choiceWord) => sameWord(word, choiceWord))).length;
+  });
+  const best = Math.max(0, ...scores);
+  return best === 0 ? [] : scores.flatMap((score, index) => (score === best ? [index] : []));
+}
+
+// Soru eki (ünlü uyumu): son kelimenin son ünlüsüne göre mı / mi / mu / mü ("Adana" → mı, "İstanbul" → mu).
+export function questionParticle(word: string): string {
+  const vowels = word.toLocaleLowerCase('tr-TR').match(/[aeıioöuü]/g) ?? ['e'];
+  const last = vowels[vowels.length - 1];
+  return 'aı'.includes(last) ? 'mı' : 'ei'.includes(last) ? 'mi' : 'ou'.includes(last) ? 'mu' : 'mü';
+}
+
 // Sözün seçeneklerden hangisine uyduğu: sıra sözü ya da kelimeler (etiket, açıklama, alt seçenekler). Kelime eşleşmesi:
 // aynı kelime ya da en az 3 harfli ortak baş ("kapıda" ↔ "kapıda", "havale" ↔ "havaleyle"). Uyan kelimeler sözün
 // anlamlı kelimelerinin yarısından fazlası olmalı ("aras kargo ne zaman gelir" bir seçim değil, soru); tek bir seçenek
@@ -259,6 +297,66 @@ const REST_NOISE = new Set(['siparisi', 'siparisimi', 'siparis', 'tamamla', 'tam
 function isOrdinalWord(word: string): boolean {
   if (/^\d{1,2}$/.test(word)) return true;
   return ORDINALS.some(([ordinal]) => word.startsWith(ordinal) && (ordinal !== 'ilk' || /^ilk(i|in|ini|inin|ine)?$/.test(word)));
+}
+
+// Gece işi — yazım toleransı (A7'nin widget kısmı, 2026-12-01). Kural backend'deki CheckoutIntent::corrected ile aynı:
+// aynı uzunlukta ve kelime 7 harf ya da daha uzunsa en çok 2; değilse uzunluk farkı en çok 1 ve mesafe en çok 1 (OSA).
+// Yalnız sipariş kartı açıkken (CheckoutCard) ve yalnız kartın 5 harf ya da daha uzun sabit gezinme kelimelerinde; adres
+// başlıkları, kargo / ödeme adları (protected), 4 harf ya da daha kısa kelimeler (geri, evet) düzeltilmez. Kart dışındaki
+// komutlarda ("geri al", "sepete git") tolerans yok.
+const CARD_WORDS = ['devam', 'edelim', 'vazgec', 'vazgectim', 'hayir', 'tamamla', 'siparisi', 'siparisimi', 'sonraki', 'ilerle', 'onceki', 'adreslerim', 'iptal'];
+
+export function osaDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+export function correctedCardWord(word: string): string {
+  if (word.length < 5 || /^\d+$/.test(word) || CARD_WORDS.includes(word)) return word;
+  for (const known of CARD_WORDS) {
+    const distance = osaDistance(word, known);
+    if ((known.length >= 7 && word.length === known.length && distance <= 2) || (Math.abs(word.length - known.length) <= 1 && distance <= 1)) return known;
+  }
+  return word;
+}
+
+// Kartın komutu yazım hatasıyla: önce olduğu gibi; tutmazsa kart kelimeleri düzeltilerek. protectedWords: o an seçilebilen
+// adres / kargo / ödeme adlarının kelimeleri — bunlara uyan kelime düzeltilmez.
+export function parseCardCommand(text: string, protectedWords: string[] = []): Command | null {
+  const exact = parseCommand(text);
+  if (exact) return exact;
+  const words = wordsOf(text);
+  const fixed = words.map((word) => (protectedWords.some((label) => sameWord(word, label)) ? word : correctedCardWord(word)));
+  return fixed.some((word, i) => word !== words[i]) ? parseCommand(fixed.join(' ')) : null;
+}
+
+// Gece işi B3 (Gizem, 2026-12-01): sipariş kartının Adres / Telefon adımında soru sayılan metin backend'e gider; soru
+// olmayan, kartın komutu da olmayan metin widget'ta eşleştirilir. Soru: "?" ile biter; ya da ayrı kelime olarak soru eki
+// (mı / mi / mu / mü ve çekimleri) ya da soru sözcüğü içerir.
+const B3_QUESTION_WORDS = new Set(['ne', 'neden', 'niye', 'nasil', 'kac', 'kaca', 'nerede', 'nereye', 'nereden', 'hangi', 'kim']);
+export function isQuestion(text: string): boolean {
+  if (text.trim().endsWith('?')) return true;
+  return wordsOf(text).some((word) => B3_QUESTION_WORDS.has(word) || /^m[iu](sin|sun|yim|yum|dir|dur|siniz|sunuz|yiz|yuz)?$/.test(word));
+}
+
+// B3'ün dışında kalan metin: sepet sözü geçen istekler ("sepeti göster", "sepete ekle") adres / telefon cevabı değildir;
+// bugünkü gibi backend'e gider (S'nin kilitli liste davranışı ve A4 bunu gerektiriyor).
+export function isCartRequest(text: string): boolean {
+  return wordsOf(text).some((word) => word.startsWith('sepet'));
+}
+
+// B3: açık adres satırında adresi ayırt etmeyen sözler (sokak, cadde, no…).
+const ADDRESS_GENERIC = new Set(['sokak', 'sokagi', 'sok', 'cadde', 'caddesi', 'cad', 'mahalle', 'mahallesi', 'mah', 'no', 'numara', 'daire',
+  'kat', 'blok', 'bulvar', 'bulvari', 'apt', 'apartmani', 'site', 'sitesi']);
+export function withoutAddressGeneric(text: string): string {
+  return wordsOf(text).filter((word) => !ADDRESS_GENERIC.has(word)).join(' ');
 }
 
 // Soru cümlesi mi ("aras kargo ne zaman gelir", "kapıda ödeme var mı"): soru seçim sayılmaz.

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import type { AccountAdapter } from '../account/types';
 import type { CartAdapter, CartChangeResult, CartContents } from '../cart/types';
 import { CartLineRow, NOT_CHANGED } from '../CartViews';
-import { looksLikeQuestion, matchChoice, matchChoiceLoose, ordinalIn, parseCommand, phoneAnswer, PHONE_WORDS, restAfter, sameWord, wordsOf } from '../commands';
+import { ADDRESS_ORDINAL_FILLER, addressOrdinalIn, isCartRequest, isQuestion, looksLikeQuestion, withoutAddressGeneric, questionParticle, topChoices, matchChoice, matchChoiceLoose, parseCardCommand, phoneAnswer, PHONE_WORDS, restAfter, sameWord, wordsOf } from '../commands';
 import type {
   Address,
   Agreement,
@@ -55,7 +55,14 @@ const PHONE_FORMAT = 'Cep telefonunu 05XX XXX XX XX biçiminde yaz.';
 const PHONE_SAVED = 'Adresindeki telefon güncellendi.';
 const FINAL_BY_HAND =
   'Son onayı sesle ya da yazıyla veremezsin: sözleşmeleri okuyup kutuyu işaretle ve "Siparişi onayla"ya elle bas. Ödeme sayfasında tamamlamak istersen "ödeme sayfasına geç" de.';
-export type CommandReply = { reply: string | null; speech?: string };
+// storeAs (gece işi B3): müşterinin balonu ekranda kalır ama oturum kaydına metni yerine bu yazılır.
+// fromCard (gece işi A9): komutu açık sipariş kartı işledi — kart, müşterinin balonunun altına taşınır.
+export type CommandReply = { reply: string | null; speech?: string; storeAs?: string; fromCard?: boolean };
+const ADDRESS_NOT_FOUND = 'Bu adresi kayıtlı adreslerinde bulamadım.';
+const PHONE_CONFIRM = 'Bu numarayı mı kullanalım?';
+const PHONE_NOT_UNDERSTOOD = 'Bunu numara olarak anlayamadım.';
+const STORED_ADDRESS = '[adres bilgisi]';
+const STORED_PHONE = '[telefon]';
 export type CardCommands = {
   handle(text: string): Promise<CommandReply | null>;
   describe(): string | null;
@@ -127,6 +134,13 @@ export function CheckoutCard({
   const edited = useRef(false);
   const [addresses, setAddresses] = useState<Address[] | null | undefined>(undefined);
   const [addressForm, setAddressForm] = useState<AddressFormState>(null);
+  // Gece işi B2: sözü birden çok adrese uydu — yalnız uyanların butonları + "Hangi adres: … mı, … mu?".
+  const [addressChoices, setAddressChoices] = useState<Address[] | null>(null);
+  // Gece işi B3: tek adrese uyan söz — "„Ev” (Kadıköy / İstanbul) adresini mi seçiyorsun?" + Evet / Başka adres.
+  const [addressConfirm, setAddressConfirm] = useState<Address | null>(null);
+  // B3: telefon adımında yazılan numara (yalnız bu bileşenin hafızasında): "Bu numarayı mı kullanalım?" → Evet: form dolu.
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
+  const [phoneDraftAsked, setPhoneDraftAsked] = useState(false);
   const [address, setAddress] = useState<Address | null>(null);
   // Adres mağazanın siparişine bağlandı mı (bağlanamazsa kargo / ödeme widget'ta seçilmez, hatırlatma çıkar).
   const [bound, setBound] = useState(false);
@@ -322,6 +336,10 @@ export function CheckoutCard({
     setPendingPayment(null);
     setPhoneForm(false);
     setPhoneError(null);
+    setAddressChoices(null);
+    setAddressConfirm(null);
+    setPhoneDraft(null);
+    setPhoneDraftAsked(false);
     setNotes(keep);
     pendingStep.current = next;
     setStep(next);
@@ -633,7 +651,12 @@ export function CheckoutCard({
 
   // Yazılı / sesli komut: butonla aynı işi yapar.
   async function handleCommand(text: string): Promise<CommandReply | null> {
-    const command = parseCommand(text);
+    // Yazım toleransı yalnız kartın gezinme kelimelerinde; seçilebilen adres / kargo / ödeme adları korunur.
+    const protectedWords = [
+      ...(addresses ?? []).flatMap((item) => [item.title, item.detail]),
+      ...(options?.choices ?? []).flatMap((choice) => [choice.label, ...(choice.options ?? []).map((option) => option.label)]),
+    ].flatMap(wordsOf);
+    const command = parseCardCommand(text, protectedWords);
 
     if (confirmCancel) {
       if (command?.type === 'yes' || command?.type === 'cancel') {
@@ -702,10 +725,19 @@ export function CheckoutCard({
           return { reply: 'Tamam, adrese geçiyoruz.' };
         }
         // İleri sarma: "birinci adres", "ev adresi" (+ sonraki adımların sözleri).
-        if (canProceed && command === null && (ordinalIn(text) !== null || wordsOf(text).some((word) => word.startsWith('adres')))) {
+        if (canProceed && command === null && (addressOrdinalIn(text) !== null || wordsOf(text).some((word) => word.startsWith('adres')))) {
           queued.current = { text, waiting: null };
           go('address');
           return { reply: null };
+        }
+        // B2: adres başlığı, ilçe ya da il sözü ("Esenler İstanbul") da adres adımına taşınır (soru değilse).
+        if (canProceed && command === null && !looksLikeQuestion(text)) {
+          const list = await checkout.addresses().catch(() => null);
+          if (list && topChoices(text, list.map((item) => [item.title, item.detail])).length > 0) {
+            queued.current = { text, waiting: null };
+            go('address');
+            return { reply: null };
+          }
         }
         break;
       }
@@ -719,14 +751,42 @@ export function CheckoutCard({
           go('finish');
           return { reply: 'Tamam.' };
         }
+        // B3: tek adres onayı bekleniyor.
+        if (addressConfirm) {
+          if (command?.type === 'yes') {
+            const chosen = addressConfirm;
+            await chooseAddress(chosen);
+            return { reply: `„${chosen.title}” adresi seçildi.` };
+          }
+          if (command?.type === 'no') {
+            setAddressConfirm(null);
+            return { reply: null, speech: describeAddresses() };
+          }
+        }
         if (command === null) {
           const reply = await answerStep(text, true);
-          if (reply !== null) return { reply };
+          if (reply !== null) return reply.startsWith('Hangi adres') ? { reply, speech: reply } : { reply };
         }
+        // B3: kartın komutu ve soru olmayan metin backend'e gitmez; il, ilçe ve kısaltılmış açık adresle eşleştirilir.
+        if (command === null && !isQuestion(text) && !isCartRequest(text) && addresses !== undefined) return guessAddress(text);
         break;
       }
       case 'phone': {
         if (phoneForm) return null;
+        // B3: yazılan numara onay bekliyor.
+        if (phoneDraftAsked) {
+          if (command?.type === 'yes') {
+            setPhoneDraftAsked(false);
+            setPhoneForm(true);
+            setPhoneError(null);
+            return { reply: 'Yeni numaranı aşağıdaki alana yaz.', speech: 'Numarayı alana yazdım; kontrol edip kaydet.' };
+          }
+          if (command?.type === 'no') {
+            setPhoneDraft(null);
+            setPhoneDraftAsked(false);
+            return { reply: null, speech: `${phoneQuestion()} "Evet" ya da "başka numara" diyebilirsin.` };
+          }
+        }
         if (command?.type === 'yes') {
           answerPhone(true);
           return { reply: 'Tamam, bu numara kullanılacak.' };
@@ -740,6 +800,18 @@ export function CheckoutCard({
             queued.current = { text, waiting: 'phone' };
             return { reply: `Önce telefon: ${phoneQuestion()}`, speech: `Önce telefon. ${phoneQuestion()} Evet ya da başka numara.` };
           }
+        }
+        // B3: numara kalıbındaysa onay sorulur; değilse "anlayamadım" + adımın kendi butonları. Backend'e gitmez.
+        if (command === null && !isQuestion(text) && !isCartRequest(text)) {
+          const digits = text.replace(/[\s()\-.+]/g, '');
+          if (PHONE_PATTERN.test(digits) && capabilities.editAddress && address) {
+            setPhoneDraft(`0${digits.slice(-10)}`);
+            setPhoneDraftAsked(true);
+            return { reply: PHONE_CONFIRM, speech: `${PHONE_CONFIRM} Evet ya da hayır.`, storeAs: STORED_PHONE };
+          }
+          setPhoneDraft(null);
+          setPhoneDraftAsked(false);
+          return { reply: PHONE_NOT_UNDERSTOOD, speech: `${PHONE_NOT_UNDERSTOOD} ${phoneQuestion()}`, storeAs: STORED_PHONE };
         }
         break;
       }
@@ -778,6 +850,35 @@ export function CheckoutCard({
     return null;
   }
 
+  // B3: adres adımında anlaşılmayan söz il, ilçe ve kısaltılmış açık adresle eşleştirilir (backend'e gitmez). Botun
+  // sorusunda yalnız başlık + ilçe / il; oturum kaydına müşterinin metni yerine "[adres bilgisi]".
+  function guessAddress(text: string): CommandReply {
+    const list = addresses ?? [];
+    const matched = topChoices(withoutAddressGeneric(text), list.map((item) => [item.detail, item.line ?? ''])).map((i) => list[i]);
+    if (matched.length === 1) {
+      const chosen = matched[0];
+      setAddressChoices(null);
+      setAddressConfirm(chosen);
+      const question = addressConfirmQuestion(chosen);
+      return { reply: question, speech: `${question} Evet ya da başka adres.`, storeAs: STORED_ADDRESS };
+    }
+    if (matched.length > 1) {
+      setAddressConfirm(null);
+      setAddressChoices(matched);
+      const question = addressQuestion(matched);
+      return { reply: question, speech: question, storeAs: STORED_ADDRESS };
+    }
+    setAddressConfirm(null);
+    setAddressChoices(null);
+    return { reply: ADDRESS_NOT_FOUND, speech: `${ADDRESS_NOT_FOUND} ${describeAddresses()}`, storeAs: STORED_ADDRESS };
+  }
+
+  function describeAddresses(): string {
+    const list = addresses ?? [];
+    if (list.length === 0) return 'Kayıtlı adresin yok. "Yeni adres ekle" diyebilirsin.';
+    return `Siparişin hangi adrese gelsin? ${list.map((item, i) => `${i + 1}) ${item.title}${item.detail ? `, ${item.detail}` : ''}.`).join(' ')}`;
+  }
+
   // İleri sarma: bekleyen söz bu adımda denenir; cevap yoksa söz bekler, adımın sorusu sorulur.
   async function advance(text: string) {
     const reply = await answerStep(text, false);
@@ -800,12 +901,23 @@ export function CheckoutCard({
 
     switch (step) {
       case 'address': {
-        const list = addresses ?? [];
+        const list = addressChoices ?? addresses ?? [];
         const labels = list.map((item) => [item.title, item.detail]);
-        const index = matchChoice(text, labels) ?? (loose ? matchChoiceLoose(text, labels) : null);
-        if (index === null) return null;
+        // B1: "1 adres", "bir numara" (sadece bu adımda).
+        const ordinal = addressOrdinalIn(text);
+        const byOrdinal = ordinal === null ? null : ordinal === -1 ? list.length - 1 : ordinal < list.length ? ordinal : null;
+        const index = byOrdinal ?? matchChoice(text, labels) ?? (loose ? matchChoiceLoose(text, labels) : null);
+        if (index === null) {
+          // B2: başlık / ilçe / il sözü birden çok adrese eşit uyuyor → yalnız uyanlar sorulur (soru cümlesi değilse).
+          const tied = loose ? topChoices(text, labels) : [];
+          if (tied.length < 2) return null;
+          const matched = tied.map((i) => list[i]);
+          pass(restAfter(text, matched.flatMap((item) => [item.title, item.detail])));
+          setAddressChoices(matched);
+          return '';
+        }
         const chosen = list[index];
-        pass(restAfter(text, [chosen.title, chosen.detail]));
+        pass(restAfter(text, [chosen.title, chosen.detail, ...(byOrdinal !== null ? ADDRESS_ORDINAL_FILLER : [])]));
         await chooseAddress(chosen);
         return `„${chosen.title}” adresi seçildi.`;
       }
@@ -954,10 +1066,13 @@ export function CheckoutCard({
         if (addressForm !== null) return 'Adres formunu güvenliğin için elle doldur.';
         if (addresses === undefined) return null;
         if (addresses === null || addresses.length === 0) return 'Kayıtlı adresin yok. "Yeni adres ekle" diyebilirsin.';
+        if (addressConfirm) return `${addressConfirmQuestion(addressConfirm)} Evet ya da başka adres.`;
+        if (addressChoices) return addressQuestion(addressChoices);
         return `Siparişin hangi adrese gelsin? ${addresses.map((item, i) => `${i + 1}) ${item.title}${item.detail ? `, ${item.detail}` : ''}.`).join(' ')}`;
       }
       case 'phone':
         if (phoneForm) return 'Yeni numaranı güvenliğin için aşağıdaki alana elle yaz.';
+        if (phoneDraftAsked) return `${PHONE_CONFIRM} Evet ya da hayır.`;
         return `${phoneQuestion()} "Evet" ya da "başka numara" diyebilirsin.`;
       case 'shipping':
       case 'payment': {
@@ -1139,15 +1254,33 @@ export function CheckoutCard({
         );
       }
 
+      if (addressConfirm) {
+        const chosen = addressConfirm;
+        return card(
+          <>
+            <div className="tc-flow-note">{addressConfirmQuestion(chosen)}</div>
+            <div className="tc-flow-actions">
+              <button type="button" className="tc-flow-button" onClick={() => void chooseAddress(chosen)} disabled={busy}>
+                Evet
+              </button>
+              <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={() => setAddressConfirm(null)} disabled={busy}>
+                Başka adres
+              </button>
+            </div>
+          </>,
+        );
+      }
       return card(
         <>
           <div className="tc-flow-note">
-            {capabilities.setAddress
-              ? 'Siparişin hangi adrese gelsin?'
-              : 'Ödeme sayfasında hangi kayıtlı adresi seçeceksin? Seçtiğini son adımda hatırlatırım (adres buradan mağazaya gönderilmez).'}
+            {addressChoices
+              ? addressQuestion(addressChoices)
+              : capabilities.setAddress
+                ? 'Siparişin hangi adrese gelsin?'
+                : 'Ödeme sayfasında hangi kayıtlı adresi seçeceksin? Seçtiğini son adımda hatırlatırım (adres buradan mağazaya gönderilmez).'}
           </div>
           <div className="tc-choice-list" role="list">
-            {addresses.map((item) => (
+            {(addressChoices ?? addresses).map((item) => (
               <div key={item.id} role="listitem" className="tc-choice-row">
                 <button type="button" className="tc-choice" onClick={() => void chooseAddress(item)} disabled={busy}>
                   <span>{item.title}</span>
@@ -1171,6 +1304,11 @@ export function CheckoutCard({
           </div>
           {noticeView}
           <div className="tc-flow-actions">
+            {addressChoices && (
+              <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={() => setAddressChoices(null)} disabled={busy}>
+                Başka adres
+              </button>
+            )}
             {addButton}
             {manageUrl && (
               <a className="tc-cart-link" href={manageUrl}>
@@ -1199,6 +1337,7 @@ export function CheckoutCard({
                 autoComplete="tel-national"
                 placeholder="05XX XXX XX XX"
                 maxLength={20}
+                defaultValue={phoneDraft ?? undefined}
                 aria-invalid={phoneError ? true : undefined}
                 onInput={() => phoneError && setPhoneError(null)}
               />
@@ -1228,6 +1367,36 @@ export function CheckoutCard({
               </button>
             </div>
           </form>,
+        );
+      }
+      if (phoneDraftAsked) {
+        return card(
+          <>
+            <div className="tc-flow-note">{PHONE_CONFIRM}</div>
+            <div className="tc-flow-actions">
+              <button
+                type="button"
+                className="tc-flow-button"
+                onClick={() => {
+                  setPhoneDraftAsked(false);
+                  setPhoneForm(true);
+                  setPhoneError(null);
+                }}
+              >
+                Evet
+              </button>
+              <button
+                type="button"
+                className="tc-flow-button tc-flow-button-secondary"
+                onClick={() => {
+                  setPhoneDraft(null);
+                  setPhoneDraftAsked(false);
+                }}
+              >
+                Hayır
+              </button>
+            </div>
+          </>,
         );
       }
       return card(
@@ -1445,6 +1614,20 @@ export function CheckoutCard({
       );
     }
   }
+}
+
+// B3: "„Ev” (Kadıköy / İstanbul) adresini mi seçiyorsun?" — yalnız başlık + ilçe / il.
+function addressConfirmQuestion(item: Address): string {
+  return `„${item.title}”${item.detail ? ` (${item.detail})` : ''} adresini mi seçiyorsun?`;
+}
+
+// B2: "Hangi adres: „Ev” (Aladağ / Adana) mı, „Test” (Esenler / İstanbul) mu?" — yalnız başlık + ilçe / il.
+function addressQuestion(choices: Address[]): string {
+  const parts = choices.map((item) => {
+    const label = `„${item.title}”${item.detail ? ` (${item.detail})` : ''}`;
+    return `${label} ${questionParticle(item.detail || item.title)}`;
+  });
+  return `Hangi adres: ${parts.join(', ')}?`;
 }
 
 // "Ön Bilgilendirme Formu'nu ve Mesafeli Satış Sözleşmesi'ni" (+ "ve Aydınlatma Metni'ni").

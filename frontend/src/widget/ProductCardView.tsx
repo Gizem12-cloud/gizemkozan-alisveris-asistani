@@ -11,9 +11,10 @@ import {
   type ValueState,
 } from './cart/selection';
 import type { AddToCartResult, CartAdapter } from './cart/types';
+import { CartAddLine } from './CartViews';
 import { cardInitial, productImage, productLink } from './cardMedia';
 import { formatPrice } from './format';
-import type { ProductCard } from './types';
+import type { CartAddState, ProductCard } from './types';
 
 type Props = {
   product: ProductCard;
@@ -29,15 +30,21 @@ type Props = {
   favorite?: { active: boolean; onToggle: () => void };
   // Gece işi S: sepet kilitli (ödeme seçildi) — butonlar görünür, basınca not (sepet isteği yok).
   onLocked?: (() => void) | null;
+  // Gece işi A8: karttan başarılı eklemede yazıyla eklemedeki satırın aynısı (Geri al · Sepetimi göster · Sepete git).
+  // onUndo: null = geri alındı; metin = hata (boş metin: işlendi ama geri alınmadı, ör. sepet kilitli).
+  onUndo?: (state: CartAddState) => Promise<string | null>;
+  onShowCart?: () => void;
 };
 
-type AddState = { status: 'idle' } | { status: 'adding' } | { status: 'done'; result: AddToCartResult };
+type AddState = { status: 'idle' } | { status: 'adding' } | { status: 'done'; result: AddToCartResult; line?: CartAddState };
+
+let cardAddCounter = 0;
 
 const ADD_FAILED = 'Ürün sepete eklenemedi, birazdan tekrar dener misin?';
 
 // Ürün kartı ve sepete ekleme (06 kararları 1-6, H, I, çarpı). Seçim mantığı cart/selection.ts'de; sepet isteği
 // platformun adaptöründe. Kart durumu (seçim, "eklendi") oturuma yazılmaz: sayfa değişince kart baştan başlar.
-function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFocus, favorite, onLocked = null }: Props) {
+function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFocus, favorite, onLocked = null, onUndo, onShowCart }: Props) {
   const [selection, setSelection] = useState<Selection>(() => initialSelection(product));
   const [addState, setAddState] = useState<AddState>({ status: 'idle' });
 
@@ -81,8 +88,20 @@ function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFo
     } catch {
       result = { ok: false, message: ADD_FAILED };
     }
-    setAddState({ status: 'done', result });
+    const variantId = selectedVariant(product, selection)?.id ?? null;
+    cardAddCounter += 1;
+    const line: CartAddState | undefined =
+      result.ok && onUndo ? { id: `card-${Date.now()}-${cardAddCounter}`, productId: product.id, externalId, variantId, quantity, status: 'added' } : undefined;
+    setAddState({ status: 'done', result, ...(line ? { line } : {}) });
     if (result.ok) onCartChanged?.();
+  }
+
+  // A8: "Geri al" yalnız eklenen adedi düşer; başarılıysa satır "Geri alındı." olur.
+  async function undoLine(state: CartAddState): Promise<string | null> {
+    if (!onUndo) return null;
+    const error = await onUndo(state);
+    if (error === null) setAddState((current) => (current.status === 'done' && current.line ? { ...current, line: { ...current.line, status: 'undone' } } : current));
+    return error;
   }
 
   const axes = activeCart ? changingOptions(product) : [];
@@ -166,7 +185,12 @@ function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFo
           </button>
           {missing.length > 0 && <div className="tc-cart-hint">{missing.join(' ve ')} seç</div>}
 
-          {addState.status === 'done' && <AddResult result={addState.result} cartUrl={activeCart.cartUrl()} />}
+          {addState.status === 'done' &&
+            (addState.line ? (
+              <CartAddLine state={addState.line} cart={activeCart} onUndo={undoLine} onShowCart={onShowCart} />
+            ) : (
+              <AddResult result={addState.result} cartUrl={activeCart.cartUrl()} />
+            ))}
         </div>
       )}
     </div>

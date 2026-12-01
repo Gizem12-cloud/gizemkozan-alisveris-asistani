@@ -398,7 +398,15 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
           return;
         }
         if (adapter.isOrderPage()) {
-          append({ role: 'assistant', content: ON_ORDER_PAGE_TEXT });
+          // Gece işi B5: ödeme sayfasında yalnız tek mesaj — backend cevabının kendi metni ("Siparişini birlikte
+          // hazırlayalım.") gösterilmez; cevap balonu bu metne dönüşür.
+          setMessages((prev) => {
+            const last = prev[prev.length - 1];
+            if (last && last.role === 'assistant' && !last.flow && !last.cartAdd && !last.cartLink && (last.products?.length ?? 0) === 0) {
+              return prev.map((m) => (m === last ? { ...m, content: ON_ORDER_PAGE_TEXT } : m));
+            }
+            return [...prev, withId({ role: 'assistant', content: ON_ORDER_PAGE_TEXT })];
+          });
           return;
         }
         const attach = () =>
@@ -431,11 +439,12 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
 
       if (flow && id && !flow.done) {
         if (flow.type === 'checkout' && cardCommands.current) {
-          const result = await cardCommands.current.handle(text);
-          if (result) {
+          const handled = await cardCommands.current.handle(text);
+          if (handled) {
+            const result = { ...handled, fromCard: true };
             if (result.speech !== undefined || !wantSpeech) return result;
             const after = await waitFor(describe);
-            return { reply: result.reply, speech: [result.reply, after].filter(Boolean).join(' ') };
+            return { ...result, speech: [result.reply, after].filter(Boolean).join(' ') };
           }
         }
 

@@ -60,7 +60,7 @@ export function saveSession(storeKey: string, session: StoredSession): void {
   const messages = session.messages
     .filter((m) => !m.error)
     .slice(-MAX_STORED_MESSAGES)
-    .map((m) => (m.role === 'user' ? { ...m, content: maskPersonalData(m.content) } : m));
+    .map(({ storeAs, ...m }) => (m.role === 'user' ? { ...m, content: storeAs ?? maskPersonalData(m.content) } : m));
   const payload = {
     storeKey,
     conversationId: session.conversationId,
