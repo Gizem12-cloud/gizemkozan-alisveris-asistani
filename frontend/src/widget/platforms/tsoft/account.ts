@@ -142,6 +142,7 @@ export function createTsoftAccount(): AccountAdapter {
 
     passwordResetUrl: () => pageLink('CUSTOMER_PASSWORD_REMINDER'),
     loginPageUrl: () => pageLink('LOGIN'),
+    knownFullName: memberFullName,
     registerPageUrl: () => pageLink('REGISTER'),
   };
 }
@@ -157,6 +158,16 @@ function readSession(): Session {
   const name = typeof info.FIRST_NAME === 'string' ? info.FIRST_NAME.trim() : '';
 
   return { loggedIn, firstName: loggedIn && name !== '' ? name.slice(0, 60) : null };
+}
+
+// Gün işi G6: girişli üyenin adı soyadı (FIRST_NAME + LAST_NAME) — yalnız widget belleğinde, gönderilecek mesajda "[ad]" ile
+// değiştirmek için; depolamaya, backend'e, olaylara gitmez.
+function memberFullName(): string | null {
+  const info = readGlobal(() => (typeof MEMBER_INFO === 'undefined' ? undefined : MEMBER_INFO));
+  if (!isRecord(info) || !readSession().loggedIn) return null;
+  const name = typeof info.FIRST_NAME === 'string' ? info.FIRST_NAME.trim() : '';
+  const surname = typeof info.LAST_NAME === 'string' ? info.LAST_NAME.trim() : '';
+  return name !== '' && surname !== '' ? `${name} ${surname}`.slice(0, 120) : null;
 }
 
 function siteStep(message: string, url: string | null): SiteStep {

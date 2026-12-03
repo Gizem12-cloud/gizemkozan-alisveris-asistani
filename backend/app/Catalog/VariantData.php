@@ -12,6 +12,7 @@ final class VariantData
         public readonly array $options,
         public readonly bool $inStock,
         public readonly ?string $price = null, // KDV dahil; null = ürünün fiyatı geçerli
+        public readonly ?string $discountPrice = null, // Gün işi G3: indirimli fiyat (KDV dahil); null = indirim yok
     ) {
     }
 }

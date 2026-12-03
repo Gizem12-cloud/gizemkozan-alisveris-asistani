@@ -96,5 +96,8 @@ export interface AccountAdapter {
   agreementText(textKey: string): Promise<string | null>;
   passwordResetUrl(): string | null;
   loginPageUrl(): string | null;
+  // Gün işi G6: girişli üyenin adı soyadı — yalnız widget belleğinde, gönderilecek mesajda "[ad]" ile değiştirmek için
+  // (depolamaya, backend'e, olaylara gitmez). Platform bilmiyorsa yok / null.
+  knownFullName?(): string | null;
   registerPageUrl(): string | null;
 }

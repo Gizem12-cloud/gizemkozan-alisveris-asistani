@@ -763,6 +763,190 @@ Bu iş için testleri Claude yazdı (Gizem onayı; CLAUDE.md'deki tests/ kuralı
 - Tek kural (IntentRouter::storeInfo): `addToCartIntent` sepete ekleme isteği bulursa RAG atlanır; istisnalar aynen. Başka
   sıra değişikliği yok; "açık kart önceliği" backend'de yok (kart durumu backend'e gitmiyor — widget'ta B3).
 
+## Gün işi (2026-12-01; gece işinden kalan hatalar, aşama aşama G0 → G8) — UYGULANIYOR
+
+Görüntüler repo dışında (`~/desktop/projeler/gun-yedek/asama-<ad>/`; geri alma `restore.sh <ad>`). Bu iş için testleri Claude
+yazdı (yeni dosya / yeni metot; Gizem onayı). TABAN (G0, yeniden ölçüldü): PHPUnit 633/633 (intent ve legacy), Vitest 510/510,
+geliştirme YANLIŞ 2 · 133/138 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 3,35 sn (gecenin 1,29'undan yüksek: "bugün hava nasıl"
+model çağrısı ~2,5 sn — HEAD koduyla da aynı; ortam).
+
+### G1 — ek atma ve kelime başı eşleşmesi
+- **Ad araması (ProductNameQuery + PostgresProductNameSearch, aynı kural):** harfli parça yazıldığı hâliyle tam kelime ya da —
+  en az 4 harfliyse (`MIN_PREFIX_LENGTH`) — kelime başı; ekten arındırılmış kökleri (TurkishText::stems) yalnız tam kelime.
+  Sayılar tam kelime (değişmedi). "kapıda" → "kap" Kapüşonlu'ya, "kışın" → "kış" Kısa'ya, "gün" Günlük'e, "bere" Bermuda'ya
+  artık bağlanmaz; "botu" → Bot, "gömleği" → Gömlek, "kapüşon" → Kapüşonlu çalışır. Bilinen kayıp: 3 harfli parça başka
+  kelimenin başına uymaz ("bot" → "Trekking Botu" değil; "botu" ya da tam ad gerekir).
+- **Konu sözleri:** `StoreInfo::topicWords` (TOPICS ile aynı eşleşme; yeni liste yok) sepete ekleme / odak ad aramasında
+  (`ProductTalk::namedCards`, bekleyen seçimin `pick`'i) ad parçasından atılır ("kapıda ödeme ile bunu sepete ekle" → gösterilen
+  ürün). Bilinen sonuç: adında konu sözü geçen ürün ("Kargo Pantolon") o sözle seçilemez, diğer kelimelerle seçilir.
+- **Renk (`ChatTools::matchColor`):** kelime içinde arama bitti (SONRA K1 kapandı); kategoriyle aynı kural: mesaj kelimesinin
+  ekten arındırılmış köklerinden biri renk kelimesi (çok kelimeli renk ardışık). **Tamlama denetimi (ek karar):** "kremi"
+  ek atmayla "krem" olduğu için "el kremi" tek başına kural yetmiyordu; renk yalnız -ı/-i/-u/-ü (iyelik / belirtme) ekli
+  bulunduysa ve hemen önünde ekisiz bir içerik kelimesi varsa (dolgu değil — ProductNameQuery'nin dolgu listesi —, ilgi eki
+  -ın/-un yok, renk değil) kelime belirtisiz isim tamlamasının başıdır → renk değil ("el kremi", "yüz kremi"). "siyahı var mı",
+  "bunlardan siyahı", "bu kremi", "montun siyahı" renk. Bilinen sınır: "tişört siyahı" gibi ilgi ekisiz söyleyiş renk
+  sayılmaz. Renkler uzun ad önce, sonra ad sırasıyla denenir (kararlı). `colorAppearsAsWholeWord` (madde 6) değişmedi.
+- Kategori eşleştirmesi değişmedi; taramada (mağaza 1 ve 2, liste + geliştirme setinin 269 kelimesi) yanlış kategori bağlanması
+  görülmedi → dur-listesine ekleme yok.
+
+### G2 — arama sırası ve ürün fiyat sorusu
+- **Sıra:** ürün listesi döndüren sorgular kararlı: `search_products` (kelime araması, ilgililik puanı yok) `ORDER BY id`;
+  anlamsal aramanın aday sorgusu benzerlik + `product_id`; gösterilen kartlarda "en ucuzu / en pahalısı" eşit fiyatta id.
+  Ad araması zaten id sıralıydı. Öneri hesabı (Recommendations) bu işte değişmedi. Fark testinin "eski yol farklı sıra
+  verdi" toleransı kaldırıldı: eski yol iki çalıştırmada birebir aynı olmalı (yardımcı metot; test metotları değişmedi).
+- **Fiyat sorusu (`ProductTalk::priceQuestion`, IntentRouter adımı `priceQuestion`, sepete eklemeden sonra, seçenek
+  sorusundan önce):** fiyat sözü mesajın sonunda ("kaç para", "kaça", "ne kadar", "fiyatı [ne / nedir / ne kadar / kaç /
+  kaç para]", + "acaba"). Ürün: geri kalan metin ad aramasıyla tek ürüne uyuyorsa o; ad yoksa ve geri kalan yalnız dolgu /
+  gösterici ise ("bu", "bunun") odaktaki ürün tekse o. Birden çok ürün ("mont ne kadar") ya da bilinmeyen ad ("çorap ne
+  kadar") → bu dal değil (bugünkü akış). Mesajda mağaza bilgisi konu sözü varsa ("kargo ne kadar") dal çalışmaz → RAG.
+  Kart + metin, model çağrılmaz: "{ad}: {fiyat}." / bayi: "Fiyatı görmek için bayi girişi gerekiyor." (G3'le indirimli ve
+  satışa kapalı metinleri). Gösterici çekimleri "bunun / şunun / onun" ad aramasının dolgu listesine eklendi (bu / bunu /
+  bundan zaten vardı). Yalnız intent yolunda; fark testinde gelistirme-139 / 140 izinli fark.
+- Eval: `price_question` beklentisi (fiyat sözü + adı tek ürüne uyan ad; eval'de odak yok). Geliştirme setine 3 cümle.
+
+### G3 — ürün sayfasından indirimli fiyat ve satış durumu
+- **Migration (ekleyici):** `products.discount_price`, `product_variants.discount_price` (decimal, boş), `products.not_for_sale`
+  (boolean, false). Senkron mevcut GET'i kullanır (ek istek yok).
+- **TEMAYA ÖZGÜ işaretler (v4 "Tailwind Theme", demo mağaza; kod `app/Catalog/Tsoft/TsoftCatalogSource.php`):**
+  - Ana ürün bloğu = `h1#product-title` ile gizli `#product-id` arası (7c-2 ile aynı).
+  - Varyant: bloktaki seçenek öğeleri `data-subproduct-id` (= vitrin API varyant kimliği), `data-pid` (ürün), `data-price`
+    (KDV hariç indirimli), `data-not-discounted` (KDV hariç liste), `data-vat`; `data-price` < `data-not-discounted` →
+    indirim = data-price × (1 + KDV). Sayfa yalnız seçicilerde görünen varyantları taşır (779: 16'nın 8'i). Görünmeyen
+    varyant ürünün indirimini yalnız kendi fiyatı yoksa ya da liste fiyatı ürünün liste fiyatına eşitse alır (788: bütün
+    bedenler 999,90 → 799,90); farklı fiyatlı görünmeyen varyant indirimsiz (779'un 128 / 256 / 512 GB'ları — bilinmiyor).
+  - Ürün: (a) schema.org ld+json Offer + StrikethroughPrice (771: 499 / 699); (b) yoksa bloğun seçili (varsayılan) varyantı
+    indirimli ve liste fiyatı ürünün liste fiyatına eşitse onun indirimli fiyatı (779: 8.999 / 9.999).
+  - **783 indirimli sayılmadı (karar):** sayfada "100,00 TL · Sepette 90,00 TL · Havale fiyatı: 90,00 TL %10" var; varyant
+    verisinde data-price = data-not-discounted, ld+json Offer 100, data-mop="-10" — 90 TL ödeme yöntemine bağlı sepet /
+    havale indirimi (sepette T-Soft uygular), ürünün fiyatı değil. Kartta 100 TL; sepet tutarı T-Soft'tan.
+  - Satışa kapalı: blokta `data-toggle="price-sell-vat"` ve `data-toggle="add-to-cart"` yok ve bayi uyarısı yok (778).
+    Bayi uyarılı ürün (777) bugünkü gibi `price_requires_login`. Stoksuz ürünün fiyatı görünür → satışa kapalı değil.
+  - Sayfa okunamazsa mevcut ürün (ve varyantları) önceki indirimi / durumu korur; yeni ürün indirimsiz ve satışta.
+- **json platformu:** katalog dosyasında `discount_price` (ürün / varyant) varsa o; demo-giyim.json'da yok → boş.
+- **Kart:** `discount_price` yalnız liste fiyatından düşükse (alan yoksa yok — mevcut JSON değişmez); varyantta da
+  (kendi fiyatı olmayan varyant ürünün indirimini alır). Satışa kapalı: `price: null`, varyant fiyatları null,
+  `not_for_sale: true`. Widget: liste fiyatı üstü çizili (`tc-card-price-list`) + indirimli; "…'den başlayan" ve seçili
+  varyant geçerli fiyatla; satışa kapalıda "Bu ürün şu an satışta değil", fiyat / seçenek / "Sepete ekle" yok; oturum kaydı
+  iki alanı korur; sesli özet geçerli fiyatı okur.
+- **Sohbet:** satışa kapalı ürünü ekleme isteği ve modelin add_to_cart'ı → "Bu ürün şu an satışta değil; sepete
+  eklenemiyor." (aksiyon yok). Fiyat sorusu: indirimli "{ad}: {indirimli} (liste fiyatı {liste}).", satışa kapalı "Bu ürün şu
+  an satışta değil.".
+- **Geçerli fiyat (`ChatTools::effectivePrice`):** fiyat süzgeci (SQL: indirim liste fiyatından düşükse o), kart süzgeci,
+  "en ucuzu / en pahalısı" (gösterilen kartlar ve sıra sözü), modele giden gösterilen ürünler. Satışa kapalı ve bayi
+  ürünleri fiyat süzgecine ve sıralamaya girmez. Sepet tutarı T-Soft'un cevabından (değişmedi).
+- Senkron özeti: "N ürün satışa kapalı", "N üründe indirimli fiyat var" (0'a düşerse işaret değişmiş olabilir).
+
+### G4 — boş kategoriler: YAPILMADI (geri alındı)
+- Deneme 1: `ChatTools::categoryIndex` / model kategori listesi / `list_categories` yalnız alt ağacında aktif + stoklu ürünü
+  olan kategorilerden → 58 mevcut test kırmızı (site kataloğu test ağaçları ürünsüz kuruluyor). Kural yalnız mağaza
+  kataloglarına daraltıldı → 11 kırmızı. Deneme 2: hiç stoklu ürünü olmayan mağazada süzgeç yok → 1 kırmızı:
+  `ChatFieldsFlowTest::test_widget_question_loop_resolves_to_products` "kadın" cevabından sonra soru seçenekleri olarak
+  ['Tişört', 'Gömlek'] bekliyor; testte Gömlek ürünsüz — G4'ün "boş kategori soru seçeneği olmaz" kuralıyla doğrudan çelişen
+  beklenti. **Beklenti değişikliği gerekiyor** (Gizem'in kararı): o testte Gömlek'e ürün eklenmesi ya da beklentinin
+  ['Tişört'] olması. Kod G3 görüntüsüne döndü (migration yok).
+
+### G5 — mağaza bilgisi (RAG) doğruluğu
+- **HtmlText:** metin blok düzeyi öğeler (div, p, li, td, br, h1-h6…) arasına boşluk konarak okunur ("İletişim Bilgileri
+  E-Posta", "[Şirket Ünvanı] Adres:"); satır içi öğeler bitişik. İçerik kökü, yeni blok öğesi eklemeden h1-h4 başlığı
+  kazanan en üst ataya genişler (bölüm başlıkları parçaya girer; ata ancak kökle aynı sayıda p / li / td / dd / blockquote
+  taşıyorsa — menü / alt bilgi kalıntısı girmez). Sonra `store:docs-sync 1` (5 sayfa, değişmedi) ve `2` (4 sayfa, 3'ü
+  yeniden gömüldü).
+- **Çıkış kapsaması:** modelin cevabı `covered()` ile ölçülür — sorudakiyle aynı tanım (≥ 4 harf, fiil çekimleri ve dolgu
+  hariç, 4-5 harflik önek) ve aynı eşik (%60). Geçmezse alıntı yedeği, guard `rag_output_unsupported`. Tanıma tek ek:
+  yazıyla sayı kelimeleri ("on dört") içerik kelimesi sayılmaz (soru ve cevap için aynı) — sayılar ayrıca doğrulanır;
+  ilk denemede "İade süresi on dört gündür." "dört" yüzünden %50'de kalıyordu.
+- **Yazıyla sayılar:** `SpokenNumbers::spokenValues` (fiyat bağlamı aramaz) cevabın ve parçaların yazıyla sayılarını
+  rakama çevirir; mevcut sayı doğrulaması ikisini birlikte karşılaştırır. Tek kelimelik "bir" ve tek başına "altı" sayı
+  sayılmaz (toDigits'in "bir çanta" / çıplak "altı" belirsizliği).
+- Guard adları iz kaydına yalnız intent yolunda yazılır (8a kararı); cevap iki yolda aynı.
+
+### G6 — ad ve adres maskeleme
+- **Adres işareti (widget `personalData.ts` ve backend `PersonalDataMasker`, aynı kural):** mahalle / mah., sokak / sokağ- /
+  sok. / sk., cadde / cad. / cd., bulvar / blv., apartman / apt (kelime olarak, büyük / küçük harf fark etmez). **Ek karar:**
+  "no:", "kat", "daire" ve 5 haneli posta kodu adresin parçası sayılır ama tek başına işaret değildir — "sipariş no: 123",
+  "daire etek" (ürün), "3 kat daha ucuz" sohbeti kesmesin. Tek başına il / ilçe adı işaret değil.
+- **Widget:** işaretli mesaj (sipariş kartının B3 adımları yerel komut olarak önce çalışır; adres formu sohbet dışı) backend'e
+  gitmez: kullanıcı balonu ekranda, oturum kaydına "[adres bilgisi]"; "Adres eklemek mi istiyorsun?" + [Evet] [Hayır]
+  (akış işareti `addressAsk`; yazıyla / sesle "evet" / "hayır" da). Evet: üyede soru mesajı adres kartına döner, yeni adres
+  formu boş açık (`addresses.newForm`); misafirde "Adres eklemek için giriş yapmalısın." + giriş kartı. Hayır: "Tamam." —
+  adaptöre istek yok, kayıtlı hiçbir bilgi değişmez.
+- **Bilinenler (yalnız widget belleği):** üyenin adı soyadı (`AccountAdapter.knownFullName`, T-Soft: MEMBER_INFO FIRST_NAME +
+  LAST_NAME — Session nesnesi değişmedi) ve bu sayfada yüklenmiş kayıtlı adreslerin ad soyadı + açık adres parçaları
+  (`checkoutAdapterFor` adresleri okuyunca; T-Soft'ta tam ADDRESS de): virgül / eğik çizgiyle ayrılan en az 2 kelimelik
+  bölümler ve "… Sokak", "… Mahallesi" gibi en az 2 kelimelik sokak / mahalle adları. Gönderilecek mesajda Türkçe harf
+  duyarsız, kelime sınırında "[ad]" / "[adres bilgisi]"; ekranda yazıldığı gibi, oturum kaydına maskeli. Tek kelime
+  maskelenmez.
+- **Backend:** `PersonalDataMasker` işaretli adres parçasını (! ? ; ve satır sonuyla ayrılan cümle parçası; nokta ayraç değil —
+  "Sok." kısaltması) "[adres bilgisi]" yapar (kayıt, model, iz — widget dışından gelen mesajlar). "[ad]" ve "[adres
+  bilgisi]" `PLACEHOLDERS`'ta (kelimeye bakan adımlar saymaz). Widget'ın oturum kaydı için aynı kural (`maskPersonalData`).
+
+### G7 — widget sepet senkronu
+- `platforms/tsoft/themeCart.ts` — **TEMAYA ÖZGÜ** (v4 Tailwind; common.js `Cart.update` / `Cart.delete`, block/cart.js, GET ile
+  okundu): her başarılı sepet değişikliğinden sonra (ekleme, çıkarma, adet, geri al — Özet, sepet listesi, yerel komut, kart;
+  hepsi adaptörün `add` / `changeLine` yolundan) temanın sırası: `SNIPPET_JS.CART_PREVIEW.getCart()`,
+  `SNIPPET_JS.CART_DRAWER.getCart()` (mini sepet / çekmece — widget önceden çağırmıyordu; üstteki sepet görünümünün bayat
+  kalmasının olası nedeni), `CART_COUNT` / `CART_TOTAL` + `components.cartCountPrice()` (cevapta `totalQuantity` /
+  `totalPrice` yoksa taze `cart/load`'dan), sepet sayfasında (`PAGE_TYPE` 'cart') temanın Vue uygulamasının
+  `BLOCK_JS.CART.load()`'u; yoksa sayfa bir kez yeniden yüklenir. `Cart.setStorage` / `callbacks.cart.*` çağrılmaz (karar C).
+
+### G7b — sipariş akışı
+- **1. "siparişi ver":** `CheckoutIntent` — "sipariş" (ekli) + işlem fiili (ver, tamamla, oluştur, bitir, geç, onayla) istek
+  bildiren bir ekle (fiilin kendisi, -in / -iniz, -elim, -ebil…, -mek / -meyi, geniş zaman, -sene, gelecek, şimdiki) →
+  sipariş kartı. "gece", "gecikiyor", "verme", "verildi" bu eklere uymaz; dışlamalar aynen (VERB_STEMS'e ver / olustur /
+  bitir). "sipariş vermek istiyorum" `addToCartIntent`'in de açık isteği → IntentRouter'ın bugünkü sırası (önce sepete
+  ekleme; `WidgetCheckoutTriggerTest` beklentisi korunur). Ek düzeltme: `addToCartIntent`'in "sipariş ver" kuralı
+  "vermeden / verdim / veremiyorum" biçimlerini istek saymaz (fark testi: "sipariş vermeden önce kargo ücretini öğrenmek
+  istiyorum" intent yolunda RAG'ı atlayıp "Hangi ürünü…?" diyordu). Eval: `checkout` beklentisi, 4 cümle.
+- **2. Hata nedeni:** `tsoftPlaceOrder` başarısız adımı konsola sayfa başına bir kez yazar: "[tsoftchat] sipariş adımı
+  başarısız: {checkout CSRF | next-order/payment | next-order/approve | checkout | step/approve}, status {durum}" (durum
+  yalnız kısa kod; CSRF, sipariş numarası, kişisel veri yok). **Yapılmadı:** müşteri metnini "Sipariş burada tamamlanamadı:
+  {mesaj}. Ödeme sayfasında devam edebilirsin." yapmak — `tsoftPlaceOrder.test.ts` iki beklentisi (mağaza metni +
+  "Siparişi ödeme sayfasında tamamlayabilirsin.") değişir; bugünkü kod mağazanın statusText'ini zaten gösteriyor.
+- **3. Sipariş sonrası:** kart, Özet'te okunan satırları `placeOrder({…, lines})`'a verir (ödeme seçilince sepet kilitli; ek
+  istek yok). Başarıda `trackChatOrder` (her satır için order_complete — ürün, varyant, adet; `alreadySeen` ile aynı
+  numara iki kez sayılmaz; izin kuralı toplayıcıda) → `flushEventsNow` (keepalive / beacon) → `syncThemeCart({count: '0',
+  total: '0,00'})` (temanın `_order.js` → getApproveRequest'te yaptığı sıfırlama + G7 yenilemesi).
+- **4. Yeni kartın "Ödeme sayfasındasın" ile kapanması: kök bulunamadı, düzeltilmedi.** Geliştirme platformunda aynı akış
+  (sohbetten sipariş → yeni ürün → "siparişi tamamla") yeniden üretilemedi; kart Özet'ten açılıyor (test
+  `g7bOrderFlow.test.tsx`). Mesaj yalnız `completeCheckout` (not yok) ile çıkıyor; çağıranlar: kartın `complete()`'i (son adımda
+  tamamla / "ödeme sayfasına geç" komutu) ve ödeme sayfası denetimi (`isTsoftOrderPage`: `[data-toggle="order-page"]` ya da
+  adres). Olası kökler (doğrulanmadı): T-Soft oturumunda kalan sipariş adımı yüzünden yeni kartın adımları hızlı akışla son
+  adıma kayıp tetikleyen cümlenin kalanının "tamamla" olarak işlenmesi; ödeme sayfasının HTML'inin (CSRF için GET) ya da
+  sayfadaki bir öğenin `order-page` işareti taşıması. Elle kontrol listesi raporda.
+
+### G8 — IntentRouter ve eval
+- **Route kaydı:** `chat_messages.route` (string 32, boş olabilir; migration `2026_12_01_100002`, demo'da çalıştı). Intent yolunda
+  cevabı veren dalın sabit adı o turun asistan mesajlarına: bekleyen_secim, siparis, sepet_sorusu, magaza_bilgisi,
+  sepetten_cikar, tavsiye, sepete_ekle, fiyat_sorusu, secenek_sorusu, takip, anlamsal, kategori, marka, model. Kişisel veri yok;
+  legacy / site yolunda boş. JSON cevabı değişmedi (fark testi aynen).
+- **Kurallar:** `IntentRouter::RULES` — tek sıralı liste, her adımın yanında route adı ve gerekçe (STEPS kaldırıldı). Sıra =
+  bugünkü dal sırası + 7a-2 + G2 fiyat sorusu; başka kural yok.
+- **Eval router'dan:** `chat:catalog-eval` her cümleyi (ve before'ları) `MessagePipeline` → IntentRouter'dan geçirir, geri alınan
+  bir işlem içinde (`DB::beginTransaction` / `rollBack`; kayıt kalmaz), sohbet modeli yerine `App\AI\EvalChatModel` (araç çağırmaz;
+  mağaza bilgisinde ilk parçanın ilk cümlesi, diğerlerinde boş cevap). Beklentiler: kategori / soru / anlamsal → route + cevap +
+  hafıza (gösterilen ürün kararı `decideNextStep(hafıza)`); add_to_cart → route sepete_ekle; quantity → aksiyon; fiyat / renk →
+  hafıza; store_info → route, sayfa → kaynak (cevap "Bu bilgiyi bulamadım" ise yok); guard → turun izindeki guard adları;
+  price_question / checkout → route (checkout ayrıca start_checkout aksiyonu). **follow_up** beklentisi niyettir ("kartlar
+  aranmaz"): takip dalı cevap verdiyse türü cevaptan; dal karar vermediyse (gösterilen kartların hiçbiri uymadı) önceki turda
+  ürün gösterilmişse dalın niyet sınıflandırması. İlk denemede yeni yöntem 139/145 · YANLIŞ 3'tü (59 "onlardan siyah olanı":
+  tek gösterilen kartta siyah yok → takip dalı karar vermiyor, arama dalına düşüyor; eşleme farkı) — deneme 2 ile eşit.
+- Ölçüm (aynı kod): geliştirme eski 140/145 · YANLIŞ 2 · 3, yeni 140/145 · YANLIŞ 2 · 3; sınav eski 29/34 · YANLIŞ 1 · 4, yeni
+  29/34 · YANLIŞ 1 · 4. Yeni yöntem varsayılan; `--eski` ve eski kopya kod (decide / turn / decideCategory / semanticDecision /
+  namesOneProduct) silindi. Yeni TABAN budur.
+- Açılmamış araç çağrısı için ek ret kuralı yapılmadı (Gizem, 2026-12-01): sepet araçlarının yanlış kullanımı ürün kimliği,
+  adet ve onay kartı denetimleriyle zaten engelleniyor.
+
+### Demo kontrolü sonrası: adres bağlama (Gizem, 2026-12-01)
+- Belirti: `order-v5/set-address/both/{id}` başarısız dönünce (`bound` false) kart kargo ve ödeme adımlarını sessizce atlayıp
+  son adımda "Ödeme sayfasında şu adresi seç" + ödeme sayfası düğmesi gösteriyordu; demo'da üst üste iki kez, bir sipariş
+  tamamlandıktan sonra; sonraki denemede `{"status":1}` → adımlar normal.
+- Olası kök (`_order.js` GET ile okundu): tema adresi bağlamadan önce siparişin adres listesini okur (getAddress → GET
+  `order-v5/get-address-list/`); widget üyenin genel listesini (`address/get-list/member`) okuyup bu çağrı olmadan bağlıyordu.
+- Düzeltme (`platforms/tsoft/checkout.ts` → setAddress): bağlama başarısızsa temanın sırası — GET get-address-list, sonra
+  set-address bir kez daha; ikinci deneme okunamazsa ilk cevabın mesajı; yine başarısızsa "[tsoftchat] sipariş adımı
+  başarısız: set-address, status …" konsola sayfa başına bir kez. İlk bağlama başarılıysa istek sırası değişmedi. Test
+  `tsoftAddressBind.test.ts` (3). Kök doğrulaması demo'da (Gizem).
+
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 
 ```

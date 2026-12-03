@@ -338,6 +338,14 @@
   font-size: 12px;
 }
 
+/* Gün işi G3: indirimli üründe liste fiyatı üstü çizili, indirimli fiyatın solunda. */
+.tc-card-price-list {
+  margin-right: 6px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--tc-muted);
+}
+
 /* Sohbetten gelen sepete ekleme isteği: onay kartı (karar 6). */
 .tc-card-confirm {
   border-color: var(--tc-primary);

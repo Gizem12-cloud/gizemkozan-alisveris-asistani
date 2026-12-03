@@ -108,6 +108,14 @@ class TsoftCatalogSource implements CatalogSource
         $vatIncluded = (bool) ($attributes['vatIncluded'] ?? true);
         $vatRate = (float) ($attributes['vatRate'] ?? 0);
 
+        $externalId = (string) $item['id'];
+        $slug = (string) ($attributes['slug'] ?? $item['id']);
+        // Ürün sayfası /{slug} (canonical adres, demo mağaza 2026-10-19). Göreli: müşteri www'lu ya da www'suz hangi
+        // adresteyse orada kalır, mağaza oturumu kaybolmaz.
+        $pageUrl = '/'.ltrim($slug, '/');
+        $listPrice = $this->grossPrice($attributes['price']['amount'] ?? '0', $vatIncluded, $vatRate);
+        $page = $this->readProductPage($storeUrl.$pageUrl, $externalId, $listPrice);
+
         $variantData = array_map(fn (array $variant) => new VariantData(
             externalId: (string) $variant['id'],
             options: array_values(array_map(
@@ -118,20 +126,16 @@ class TsoftCatalogSource implements CatalogSource
             price: isset($variant['attributes']['price']['amount'])
                 ? $this->grossPrice($variant['attributes']['price']['amount'], $vatIncluded, $vatRate)
                 : null,
+            discountPrice: self::variantDiscount((string) $variant['id'], isset($variant['attributes']['price']['amount'])
+                ? $this->grossPrice($variant['attributes']['price']['amount'], $vatIncluded, $vatRate) : null, $listPrice, $page),
         ), $variants);
-
-        $externalId = (string) $item['id'];
-        $slug = (string) ($attributes['slug'] ?? $item['id']);
-        // Ürün sayfası /{slug} (canonical adres, demo mağaza 2026-10-19). Göreli: müşteri www'lu ya da www'suz hangi
-        // adresteyse orada kalır, mağaza oturumu kaybolmaz.
-        $pageUrl = '/'.ltrim($slug, '/');
 
         return new ProductData(
             externalId: $externalId,
             name: (string) ($attributes['name'] ?? ''),
             slug: $slug,
             categoryExternalId: (string) ($attributes['categoryId'] ?? ''),
-            price: $this->grossPrice($attributes['price']['amount'] ?? '0', $vatIncluded, $vatRate),
+            price: $listPrice,
             brand: ($attributes['brand'] ?? '') !== '' ? (string) $attributes['brand'] : null,
             color: VariantColor::single($variantData, config('services.tsoft.color_option_names', ['Renk'])),
             imageUrl: $this->cardImage($item, $imagesById)
@@ -139,8 +143,11 @@ class TsoftCatalogSource implements CatalogSource
             inStock: (bool) ($attributes['availableForSale'] ?? false),
             variants: $variantData,
             pageUrl: $pageUrl,
-            requiresProductPage: ($page = $this->readProductPage($storeUrl.$pageUrl, $externalId))['requires_product_page'],
+            requiresProductPage: $page['requires_product_page'],
             priceRequiresLogin: $page['price_requires_login'],
+            discountPrice: $page['product_discount'],
+            discountKnown: $page['read'],
+            notForSale: $page['not_for_sale'],
         );
     }
 
@@ -185,27 +192,155 @@ class TsoftCatalogSource implements CatalogSource
     // taşıyan `data-toggle="personalization"` öğesi var (v4 teması: data-product="780" data-form="16"; ürün paketi
     // 781 de aynı işaretle). Başka bir ürünün formu (data-product farklı) sayılmaz. Herkese açık sayfa, oturumsuz ve
     // çerezsiz okunur. Okunamazsa null (bilinmiyor): senkron düşmez, importer karar verir.
-    // Ürün sayfası bir kez okunur (GET, oturumsuz): kişiselleştirme işareti (Tur 5b) ve bayi girişi uyarısı (gece işi 7c-2).
-    // Okunamazsa ikisi de null (bilinmiyor).
-    /** @return array{requires_product_page: ?bool, price_requires_login: ?bool} */
-    private function readProductPage(string $url, string $externalId): array
+    // Ürün sayfası bir kez okunur (GET, oturumsuz): kişiselleştirme işareti (Tur 5b), bayi girişi uyarısı (gece işi 7c-2),
+    // indirimli fiyat ve satışa kapalı ürün (gün işi G3). Okunamazsa hepsi bilinmiyor (null / read false).
+    /** @return array{read: bool, requires_product_page: ?bool, price_requires_login: ?bool, not_for_sale: ?bool, product_discount: ?string, variant_discounts: array<string, string>, page_variants: list<string>} */
+    private function readProductPage(string $url, string $externalId, string $listPrice): array
     {
+        $unknown = ['read' => false, 'requires_product_page' => null, 'price_requires_login' => null, 'not_for_sale' => null,
+            'product_discount' => null, 'variant_discounts' => [], 'page_variants' => []];
         try {
             $response = Http::accept('text/html')
                 ->withOptions(['decode_content' => 'gzip']) // sayfa ~240 kB, gzip ile ~42 kB
                 ->timeout(15)
                 ->get($url);
         } catch (ConnectionException) {
-            return ['requires_product_page' => null, 'price_requires_login' => null];
+            return $unknown;
         }
 
         if (! $response->successful()) {
-            return ['requires_product_page' => null, 'price_requires_login' => null];
+            return $unknown;
         }
 
         $html = $response->body();
 
-        return ['requires_product_page' => $this->requiresProductPage($html, $externalId), 'price_requires_login' => self::priceRequiresLogin($html)];
+        return [
+            'read' => true,
+            'requires_product_page' => $this->requiresProductPage($html, $externalId),
+            'price_requires_login' => self::priceRequiresLogin($html),
+            'not_for_sale' => self::notForSale($html),
+            'product_discount' => self::productDiscount($html, $externalId, $listPrice),
+            'variant_discounts' => self::variantDiscounts($html, $externalId),
+            'page_variants' => array_map('strval', array_keys(self::variantTags($html, $externalId))),
+        ];
+    }
+
+    // Varyantın indirimi: sayfada görünen varyant sayfadaki değeri alır (indirimli ya da indirimsiz — 779'da 763 indirimsiz);
+    // sayfada görünmeyen varyant ürünün indirimini, yalnız kendi fiyatı yoksa ya da liste fiyatı ürünün liste fiyatına
+    // eşitse alır (788: ürün 999,90 → 799,90, görünmeyen bedenler de 999,90); farklı fiyatlı görünmeyen varyant indirimsiz
+    // sayılır (779'un 128 / 256 / 512 GB'ları — bilinmiyor).
+    /** @param array{read: bool, product_discount: ?string, variant_discounts: array<string, string>, page_variants: list<string>} $page */
+    public static function variantDiscount(string $variantId, ?string $variantPrice, string $listPrice, array $page): ?string
+    {
+        if (in_array($variantId, $page['page_variants'] ?? [], true)) {
+            return $page['variant_discounts'][$variantId] ?? null;
+        }
+        if (($page['product_discount'] ?? null) !== null && ($variantPrice === null || abs((float) $variantPrice - (float) $listPrice) < 0.01)) {
+            return $page['product_discount'];
+        }
+
+        return null;
+    }
+
+    // Gün işi G3 — TEMAYA ÖZGÜ (v4 "Tailwind Theme", demo mağaza 2026-12-01; KARARLAR → Gün işi → G3): ana ürün bloğu
+    // (h1#product-title ile gizli #product-id arası; priceRequiresLogin ile aynı blok).
+    private static function mainBlock(string $html): ?string
+    {
+        $start = strpos($html, 'id="product-title"');
+        $end = $start === false ? false : strpos($html, 'id="product-id"', $start);
+
+        return $start === false || $end === false ? null : substr($html, $start, $end - $start);
+    }
+
+    // Satışa kapalı: ana blokta fiyat (data-toggle="price-sell-vat") da "Sepete Ekle" (data-toggle="add-to-cart") da yok ve
+    // bayi uyarısı yok (778 "Tanıtım Ürünü"). Stoksuz ürünün fiyatı görünür → satışa kapalı sayılmaz. Blok yoksa false.
+    public static function notForSale(string $html): bool
+    {
+        $block = self::mainBlock($html);
+        if ($block === null) {
+            return false;
+        }
+
+        return ! str_contains($block, 'data-toggle="price-sell-vat"') && ! str_contains($block, 'data-toggle="add-to-cart"')
+            && ! self::priceRequiresLogin($html);
+    }
+
+    // Varyant indirimi: ana bloktaki seçenek öğeleri (data-subproduct-id = varyant kimliği, data-pid = ürün kimliği) KDV
+    // hariç indirimli (data-price) ve indirimsiz (data-not-discounted) fiyatı ayrı taşır; data-price daha düşükse KDV'li
+    // (data-vat) indirimli fiyat. Sayfa yalnız seçicilerde görünen varyantları taşır (779'da 16 varyantın 8'i): görünmeyen
+    // varyant için variantDiscount. Ürün sayfasındaki "Sepette X TL" / "Havale fiyatı" (data-mop, ödeme yöntemine bağlı) indirim
+    // sayılmaz — ana fiyat ve varyant fiyatı aynı kalır (783).
+    /** @return array<string, string> varyant kimliği => "499.00" */
+    public static function variantDiscounts(string $html, string $externalId): array
+    {
+        $discounts = [];
+        foreach (self::variantTags($html, $externalId) as $variantId => $tag) {
+            if ($tag['discounted'] !== null) {
+                $discounts[$variantId] = $tag['discounted'];
+            }
+        }
+
+        return $discounts;
+    }
+
+    // Ürün indirimi: (a) sayfanın schema.org verisi (ld+json Offer) üstü çizili fiyat (StrikethroughPrice) taşıyor ve Offer
+    // fiyatı ondan düşükse Offer fiyatı (771: 499 / 699); (b) yoksa ana bloğun seçili (varsayılan) varyantı indirimliyse ve
+    // indirimsiz fiyatı ürünün liste fiyatına eşitse onun indirimli fiyatı (779: 8.999 / 9.999). Değilse null.
+    public static function productDiscount(string $html, string $externalId, string $listPrice): ?string
+    {
+        preg_match_all('/<script type="application\/ld\+json">(.*?)<\/script>/s', $html, $scripts);
+        foreach ($scripts[1] as $json) {
+            $data = json_decode($json, true);
+            foreach (is_array($data) ? ($data['@graph'] ?? [$data]) : [] as $node) {
+                if (! is_array($node) || ($node['@type'] ?? null) !== 'Product') {
+                    continue;
+                }
+                $offer = $node['offers'] ?? null;
+                $offer = is_array($offer) && array_is_list($offer) ? ($offer[0] ?? null) : $offer;
+                $strike = is_array($offer) ? ($offer['priceSpecification'] ?? null) : null;
+                if (is_array($strike) && str_contains((string) ($strike['priceType'] ?? ''), 'StrikethroughPrice')
+                    && is_numeric($offer['price'] ?? null) && is_numeric($strike['price'] ?? null)
+                    && (float) $offer['price'] < (float) $strike['price'] - 0.005) {
+                    return number_format((float) $offer['price'], 2, '.', '');
+                }
+            }
+        }
+
+        foreach (self::variantTags($html, $externalId) as $tag) {
+            if ($tag['selected'] && $tag['discounted'] !== null && abs((float) $tag['list'] - (float) $listPrice) < 0.01) {
+                return $tag['discounted'];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string, array{list: string, discounted: ?string, selected: bool}> */
+    private static function variantTags(string $html, string $externalId): array
+    {
+        $block = self::mainBlock($html);
+        if ($block === null) {
+            return [];
+        }
+        preg_match_all('/<[^>]*\bdata-subproduct-id="([^"]*)"[^>]*>/s', $block, $tags, PREG_SET_ORDER);
+        $variants = [];
+        foreach ($tags as [$tag, $variantId]) {
+            $attribute = fn (string $name) => preg_match('/\b'.$name.'="([^"]*)"/', $tag, $m) === 1 ? $m[1] : null;
+            $price = $attribute('data-price');
+            $notDiscounted = $attribute('data-not-discounted');
+            if ($attribute('data-pid') !== $externalId || ! is_numeric($price) || ! is_numeric($notDiscounted)) {
+                continue;
+            }
+            $vat = is_numeric($attribute('data-vat')) ? (float) $attribute('data-vat') : 0.0;
+            $gross = fn (string $net) => number_format(round((float) $net * (1 + $vat / 100), 2), 2, '.', '');
+            $variants[$variantId] = [
+                'list' => $gross($notDiscounted),
+                'discounted' => (float) $price < (float) $notDiscounted - 0.000001 ? $gross($price) : null,
+                'selected' => ($variants[$variantId]['selected'] ?? false) || preg_match('/\sselected[\s>]/', $tag) === 1,
+            ];
+        }
+
+        return $variants;
     }
 
     private function requiresProductPage(string $html, string $externalId): bool

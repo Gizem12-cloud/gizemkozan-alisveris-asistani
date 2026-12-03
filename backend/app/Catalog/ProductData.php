@@ -25,6 +25,12 @@ final class ProductData
         // Gece işi 7c-2: fiyat bayi girişiyle görünüyor (sitede misafire fiyat ve "Sepete Ekle" yok). null: sayfa okunamadı —
         // importer mevcut üründe önceki değeri korur, yeni üründe false.
         public readonly ?bool $priceRequiresLogin = false,
+        // Gün işi G3: indirimli fiyat (KDV dahil; null = indirim yok). $discountKnown false: sayfa okunamadı — importer
+        // mevcut üründe (ve varyantlarında) önceki değeri korur, yeni ürün indirimsiz.
+        public readonly ?string $discountPrice = null,
+        public readonly bool $discountKnown = true,
+        // Gün işi G3: satışa kapalı (sitede fiyat ve "Sepete Ekle" yok, bayi uyarısı yok). null: sayfa okunamadı.
+        public readonly ?bool $notForSale = false,
     ) {
     }
 }

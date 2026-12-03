@@ -5,8 +5,7 @@ namespace App\Search;
 use App\Models\Product;
 use App\Models\Store;
 
-// Ada göre aramanın bugünkü, küçük Postgres uygulaması: her ad parçası adda kelime başı olarak geçmeli (sayılar tam
-// kelime). ProductNameQuery::matches() ile aynı kural, SQL'de düzenli ifadeyle. Typesense'e geçince yerini alacak;
+// Ada göre aramanın bugünkü, küçük Postgres uygulaması: her ad parçası adda geçmeli (kural: pattern()). ProductNameQuery::matches() ile aynı kural, SQL'de düzenli ifadeyle. Typesense'e geçince yerini alacak;
 // bilerek büyütülmüyor (CLAUDE.md → arama Typesense'e taşınıyor).
 class PostgresProductNameSearch implements ProductNameSearch
 {
@@ -37,11 +36,20 @@ class PostgresProductNameSearch implements ProductNameSearch
 
     private const NAME = "translate(lower(name), 'ığüşöç', 'igusoc')";
 
-    // Parçalar sadece harf ve rakamdan oluşur (ProductNameQuery), düzenli ifadede kaçış gerekmez.
+    // Parçalar sadece harf ve rakamdan oluşur (ProductNameQuery), düzenli ifadede kaçış gerekmez. ProductNameQuery::matches
+    // ile aynı kural (G1): parça kendisi tam kelime ya da (≥ 4 harf) kelime başı; ekten arındırılmış kökleri tam kelime.
     private static function pattern(string $token): string
     {
-        return ctype_digit($token)
-            ? '\m'.$token.'\M'
-            : '\m('.implode('|', ProductNameQuery::stemsOf($token)).')';
+        if (ctype_digit($token)) {
+            return '\m'.$token.'\M';
+        }
+
+        $alternatives = [mb_strlen($token) >= ProductNameQuery::MIN_PREFIX_LENGTH ? $token : $token.'\M'];
+        $stems = array_values(array_diff(ProductNameQuery::stemsOf($token), [$token]));
+        if ($stems !== []) {
+            $alternatives[] = '('.implode('|', $stems).')\M';
+        }
+
+        return '\m('.implode('|', $alternatives).')';
     }
 }

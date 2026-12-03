@@ -633,7 +633,9 @@ export function CheckoutCard({
     setBusy(true);
     let failure: { message: string; url: string | null };
     try {
-      const result = await checkout.placeOrder({ paymentId: payment.id, optionId: paymentOption?.id ?? null });
+      // G7b: sipariş öncesi sepet satırları (Özet'te okunan; ödeme seçilince sepet kilitli) — sipariş olayları için.
+      const lines = (contents?.lines ?? []).map((line) => ({ productId: line.productId, variantId: line.variantId, quantity: line.quantity }));
+      const result = await checkout.placeOrder({ paymentId: payment.id, optionId: paymentOption?.id ?? null, lines });
       if (result.status === 'ok') {
         onCartChanged();
         onOrdered?.({ orderNumber: result.orderNumber, ordersUrl: result.ordersUrl });

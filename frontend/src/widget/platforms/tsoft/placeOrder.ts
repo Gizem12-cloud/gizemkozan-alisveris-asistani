@@ -1,5 +1,8 @@
-import type { Agreement, PlaceOrderResult } from '../../checkout/types';
+import type { Agreement, OrderLine, PlaceOrderResult } from '../../checkout/types';
+import { flushEventsNow, trackWidgetEvent } from '../../events';
 import { endpointUrl, isRecord, pageLink, statusTextOf, storeRequest } from './common';
+import { trackChatOrder } from './events';
+import { syncThemeCart } from './themeCart';
 
 // T-Soft: sohbet içi son onay (2026-11-24; bayrak arkasında, varsayılan KAPALI — WIDGET_IN_CHAT_ORDER). Sıra, temanın
 // ödeme sayfasının kendi sırası (block/_order.js, GET ile okundu: orderComplete → checkoutRequest → checkoutPayment →
@@ -76,7 +79,7 @@ export function htmlToText(html: string): string {
 // paymentTypes: seçilen kargonun get-payment-types cevabı (adaptörün hafızasında). Temanın kuralı (_order.js →
 // getPayment): alt seçeneği olan yöntemde müşterinin seçimi, yoksa mağazanın varsayılanı (DEFAULT_VALUE == '1') ya da tek
 // seçenek; alt seçeneksiz havalede banka hesabı BANK_LIST'ten (SELECTED == '1' ya da tek hesap). Bulunamazsa ödeme sayfası.
-export async function tsoftPlaceOrder(input: { paymentId: string; optionId: string | null }, paymentTypes: unknown): Promise<PlaceOrderResult> {
+export async function tsoftPlaceOrder(input: { paymentId: string; optionId: string | null; lines?: OrderLine[] }, paymentTypes: unknown): Promise<PlaceOrderResult> {
   const site = (message: string = PLACE_FAILED): PlaceOrderResult => ({ status: 'site', message, url: pageLink('ORDER') });
   if (!IN_CHAT_PAYMENTS.includes(input.paymentId)) return site();
 
@@ -84,11 +87,15 @@ export async function tsoftPlaceOrder(input: { paymentId: string; optionId: stri
   if (subId === null) return site(input.paymentId === '-1' ? BANK_NEEDED : PLACE_FAILED);
 
   const csrf = await checkoutToken();
-  if (csrf === null) return site();
+  if (csrf === null) {
+    logOrderStepFailure('checkout CSRF', null);
+    return site();
+  }
 
   for (const step of ['payment', 'approve']) {
     const response = await storeRequest('GET', endpointUrl('ORDER_NEXT_ORDER', '/srv/service/order-v5/next-order/', step));
     if (response === null || response.httpStatus >= 400 || !isRecord(response.body) || Number(response.body.status) !== 1) {
+      logOrderStepFailure(`next-order/${step}`, response);
       return site(failureText(response?.body));
     }
   }
@@ -103,12 +110,40 @@ export async function tsoftPlaceOrder(input: { paymentId: string; optionId: stri
 
   const result = await storeRequest('POST', endpointUrl('ORDER_CHECKOUT', '/srv/service/order-v5/checkout'), form);
   if (result === null || result.httpStatus >= 400 || !isRecord(result.body) || Number(result.body.status) !== 1 || Number(result.body.state) === 95) {
+    logOrderStepFailure('checkout', result);
     return site(failureText(result?.body));
   }
 
   // Sipariş oluştu: numara onay sayfasının verisinden (okunamazsa numarasız başarı — sipariş yine de oluştu).
   const approve = await storeRequest('GET', endpointUrl('ORDER_STEP_APPROVE', '/srv/service/order-v5/step/approve'));
-  return { status: 'ok', orderNumber: orderNumberOf(approve?.body), ordersUrl: pageLink('CUSTOMER_ORDER_LIST') };
+  if (approve === null || approve.httpStatus >= 400 || !isRecord(approve.body) || !approve.body.status) logOrderStepFailure('step/approve', approve);
+  const orderNumber = orderNumberOf(approve?.body);
+
+  // G7b: sipariş öncesi sepetteki her satır için order_complete (aynı sipariş numarası iki kez sayılmaz; izin kuralı
+  // toplayıcıda); olaylar temanın sayacından ve sayfa yenilemesinden ÖNCE gönderilir (keepalive / beacon).
+  trackChatOrder(orderNumber, input.lines ?? [], trackWidgetEvent);
+  flushEventsNow();
+  // Temanın sipariş sonrası yaptığı gibi (_order.js → getApproveRequest): sayaç sıfır, sepet göstergeleri yenilenir.
+  syncThemeCart({ count: '0', total: '0,00' });
+
+  return { status: 'ok', orderNumber, ordersUrl: pageLink('CUSTOMER_ORDER_LIST') };
+}
+
+// G7b: başarısız adım konsola sayfa başına bir kez (kişisel veri, CSRF, sipariş numarası yazılmaz; yalnız adım adı ve
+// mağazanın durum kodu / HTTP durumu).
+let failureLogged = false;
+
+export function logOrderStepFailure(step: string, response: { httpStatus: number; body: unknown } | null): void {
+  if (failureLogged) return;
+  failureLogged = true;
+  const raw = response === null ? 'yok' : isRecord(response.body) && response.body.status !== undefined ? String(response.body.status) : String(response.httpStatus);
+  const status = /^-?[\w.]{1,12}$/.test(raw) ? raw : 'yok';
+  console.warn(`[tsoftchat] sipariş adımı başarısız: ${step}, status ${status}`);
+}
+
+// Testler için.
+export function resetOrderFailureLogForTest(): void {
+  failureLogged = false;
 }
 
 // '' : alt seçenek yok (gönderilmez); null: gerekli ama bilinmiyor.

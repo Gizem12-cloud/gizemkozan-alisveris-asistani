@@ -13,12 +13,14 @@ type Props = {
   checkout: CheckoutAdapter;
   onClose: () => void;
   onFormOpen?: (open: boolean) => void;
+  // Gün işi G6: yeni adres formu boş açık başlar.
+  startNew?: boolean;
 };
 
-export function AddressBookCard({ checkout, onClose, onFormOpen }: Props) {
+export function AddressBookCard({ checkout, onClose, onFormOpen, startNew = false }: Props) {
   const capabilities = checkout.capabilities();
   const [addresses, setAddresses] = useState<Address[] | null | undefined>(undefined);
-  const [form, setForm] = useState<FormState>(null);
+  const [form, setForm] = useState<FormState>(startNew ? { mode: 'new' } : null);
   const [notice, setNotice] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const formOpenRef = useRef(onFormOpen);

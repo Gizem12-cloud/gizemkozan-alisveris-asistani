@@ -13,8 +13,24 @@ export type OptionAxis = { name: string; values: string[] };
 // uyuşmayan diğer seçimler temizlenir). soldout: hiçbir kombinasyonda stokta yok — çarpılı, basılamaz.
 export type ValueState = 'available' | 'conflict' | 'soldout';
 
-// from: seçim tamamlanmadı ve kalan stoktaki varyantların fiyatı farklı → "…TL'den başlayan".
-export type DisplayPrice = { price: number | string | null; from: boolean };
+// from: seçim tamamlanmadı ve kalan stoktaki varyantların fiyatı farklı → "…TL'den başlayan". price geçerli fiyattır
+// (indirimli varsa o — G3); list: gösterilen fiyat indirimliyse liste fiyatı (kartta üstü çizili), değilse yok.
+export type DisplayPrice = { price: number | string | null; from: boolean; list?: number | string | null };
+
+// G3: geçerli fiyat — indirimli fiyat liste fiyatından düşükse o.
+function effective(price: number | string | null, discount: number | string | null | undefined): number | string | null {
+  return price !== null && discount !== undefined && discount !== null && Number(discount) > 0 && Number(discount) < Number(price) ? discount : price;
+}
+
+function withList(price: number | string | null, discount: number | string | null | undefined, from: boolean): DisplayPrice {
+  const current = effective(price, discount);
+  return current !== price ? { price: current, from, list: price } : { price, from };
+}
+
+// Sepet adaptörü olmayan kartta (site, eski oturum) ürünün kendi fiyatı; indirim varsa o.
+export function cardPrice(card: ProductCard): DisplayPrice {
+  return withList(card.price, card.discount_price, false);
+}
 
 // Harf bedenlerin bilinen sırası (giyim). Başka değerlerde sayı sırası ya da katalogdaki sıra kullanılır.
 const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', 'XXXL', '3XL'];
@@ -99,19 +115,21 @@ export function canAddToCart(card: ProductCard, selection: Selection): boolean {
 // "başlayan"). Ürünün ana fiyatı sadece varyant yoksa ya da stokta kalan varyant yoksa kullanılır (karar I).
 export function displayPrice(card: ProductCard, selection: Selection): DisplayPrice {
   const variants = variantsOf(card);
-  if (variants.length === 0) return { price: card.price, from: false };
+  if (variants.length === 0) return cardPrice(card);
 
   const chosen = selectedVariant(card, selection);
-  if (chosen !== null) return { price: chosen.price, from: false };
+  if (chosen !== null) return withList(chosen.price, chosen.discount_price, false);
 
   const partial = pick(selection, changingOptions(card));
   const remaining = variants.filter((variant) => variant.in_stock && matches(variant, partial));
-  if (remaining.length === 0) return { price: card.price, from: false };
+  if (remaining.length === 0) return cardPrice(card);
 
-  const cheapest = remaining.reduce((min, variant) => (Number(variant.price) < Number(min.price) ? variant : min));
-  const samePrice = remaining.every((variant) => Number(variant.price) === Number(cheapest.price));
+  // G3: "…TL'den başlayan" geçerli (indirimli) fiyatla.
+  const price = (variant: CardVariant) => Number(effective(variant.price, variant.discount_price));
+  const cheapest = remaining.reduce((min, variant) => (price(variant) < price(min) ? variant : min));
+  const samePrice = remaining.every((variant) => price(variant) === price(cheapest));
 
-  return { price: cheapest.price, from: !samePrice };
+  return withList(cheapest.price, cheapest.discount_price, !samePrice);
 }
 
 // Harf bedenleri bilinen sırayla; hepsi "sayı + aynı birim" ise (40, 41 / 64 GB, 128 GB) sayı sırasıyla; değilse

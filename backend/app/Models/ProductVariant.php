@@ -10,7 +10,7 @@ class ProductVariant extends Model
 {
     use BelongsToStore;
 
-    protected $fillable = ['product_id', 'external_id', 'options', 'in_stock', 'price'];
+    protected $fillable = ['product_id', 'external_id', 'options', 'in_stock', 'price', 'discount_price'];
 
     protected function casts(): array
     {

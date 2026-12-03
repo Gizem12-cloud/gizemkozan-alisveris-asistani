@@ -10,6 +10,7 @@ use App\AI\Skills\SkillRegistry;
 use App\Chat\Pipeline\InputStage;
 use App\Guardrails\Guardrails;
 use App\Models\ChatConversation;
+use App\Models\ChatMessage;
 use App\Models\ChatTrace;
 use App\Profile\ProfileHints;
 use App\Services\ChatTools;
@@ -26,11 +27,28 @@ use Illuminate\Support\Facades\Log;
 // Site ucu (/api/chat) ve CHAT_ROUTER=legacy eski yolda kalır.
 class IntentRouter
 {
-    // Sıra = eski handleMessage'in dal sırası. Her adım: fn (RouterTurn) => ?JsonResponse.
-    public const STEPS = [
-        'pendingChoice', 'checkoutIntent', 'cartQuestion', 'storeInfo', 'cartRemove', 'advice', 'addToCart', 'availability',
-        'shownFollowUp', 'mergeState', 'genderSemantic', 'decideNextStep', 'categoryWithFilter', 'categoryList', 'brandWithFilter',
-        'generalSemantic', 'model',
+    // Gün işi G8 (2026-12-01): öncelik kuralları tek yerde, sırayla. Her adım: fn (RouterTurn) => ?JsonResponse; ilk cevap
+    // veren kazanır. [cevap verirse chat_messages.route'a yazılan ad, gerekçe]. Sıra = eski handleMessage'in dal sırası +
+    // 7a-2 (sepete ekleme isteği mağaza bilgisini atlar, storeInfo içinde) + G2 (fiyat sorusu). Başka kural yok.
+    public const RULES = [
+        'pendingChoice' => ['bekleyen_secim', 'Önceki tur seçim sorduysa ("Hangisini ekleyeyim?", "Hangi beden?") bu mesaj onun cevabıdır; başka yoruma geçilmez.'],
+        'checkoutIntent' => ['siparis', 'Sipariş isteği açık bir komuttur; ürün aramasına ya da modele düşmemeli. Aynı mesaj sepete ekleme isteğiyse önce o (sonra kart).'],
+        'cartQuestion' => ['sepet_sorusu', 'Sepet sorusu sepetin kendisiyle cevaplanır (sayfa bağlamı + get_cart); ürün araması değil.'],
+        'storeInfo' => ['magaza_bilgisi', 'Kargo / iade / ödeme gibi mağaza konuları ürün dallarından önce (RAG). 7a-2: mesajda sepete ekleme isteği varsa atlanır ("kapıda ödeme ile bunu sepete ekle").'],
+        'cartRemove' => ['sepetten_cikar', 'Sepetten çıkarma tarayıcıda, müşterinin sepet listesinden yapılır (×).'],
+        'advice' => ['tavsiye', 'Tavsiye sorusu ("bunu alayım mı") sepete ekleme değil; ad tek karta uyuyorsa kart kodla gösterilir.'],
+        'addToCart' => ['sepete_ekle', 'Sepete ekleme / odak: hedef ürün kodla seçilir (ad > sıra sözü > son tek ürün > kartta seçilen > ürün sayfası).'],
+        'priceQuestion' => ['fiyat_sorusu', 'G2: ürün fiyat sorusu ürün kartı ve fiyatla, model çağrılmadan; sepete ekleme isteği değilse.'],
+        'availability' => ['secenek_sorusu', 'Odaktaki ürünün seçenek / stok sorusu ürünün varyantlarından cevaplanır; yeni arama yapılmaz.'],
+        'shownFollowUp' => ['takip', 'Gösterilen kartlara gönderme ("bunlardan siyahı", "en ucuzu") o kartlar üzerinde.'],
+        'mergeState' => [null, 'Cevap vermez: hafızayı (context) bu turun sinyalleriyle günceller; sonraki adımlar ona bakar.'],
+        'genderSemantic' => ['anlamsal', 'Kategori sözü yok, cinsiyet + tarif: cinsiyet süzgeçli anlamsal arama (yakın ürün yoksa soru akışı sürer).'],
+        'decideNextStep' => ['kategori', 'Dilim 2: kategori adayları ve bu turun sinyali varsa ürün göster ya da netleştirme sorusu sor.'],
+        'categoryWithFilter' => ['kategori', 'Tek kategori + süzgeç: doğrudan ürünler.'],
+        'categoryList' => ['kategori', 'Kategori adayı var ama karar çıkmadı: alt kategoriler.'],
+        'brandWithFilter' => ['marka', 'Kategorisiz marka + süzgeç: markanın ürünleri.'],
+        'generalSemantic' => ['anlamsal', 'Kod aday bulamadı: ürün sözlüğü / tarif dilinde anlamsal arama.'],
+        'model' => ['model', 'Kodun karar veremediği açık uçlu istek modele (araç çağrıları doğrulanır).'],
     ];
 
     public function __construct(private readonly ChatResponder $responder)
@@ -47,10 +65,17 @@ class IntentRouter
         // Çıkış (cevabın kaydı) bu yönlendiricinin ChatResponder'ında: tekrar koruması (7c-1) burada kurulur.
         $this->responder->guard($t->tools);
 
-        foreach (self::STEPS as $step) {
+        // G8: bu turdan önceki son mesaj; cevabı veren dalın adı bu turun asistan mesajlarına yazılır.
+        $messageFloor = (int) ChatMessage::acrossStores()->where('conversation_id', $t->conversation->id)->max('id');
+
+        foreach (self::RULES as $step => [$route]) {
             $response = $this->{$step}($t);
             if ($response !== null) {
                 $this->recordGuards($t);
+                if ($route !== null) {
+                    ChatMessage::acrossStores()->where('conversation_id', $t->conversation->id)->where('id', '>', $messageFloor)
+                        ->where('role', 'assistant')->update(['route' => $route]);
+                }
 
                 return $response;
             }
@@ -160,6 +185,16 @@ class IntentRouter
             if ($handled !== null) {
                 return $this->responder->respondTalk($t->conversation, $handled);
             }
+        }
+
+        return null;
+    }
+
+    // 7b. G2 (2026-12-01): ürün fiyat sorusu ("X kaç para", "bu ne kadar") — kart + fiyat, model çağrılmaz.
+    private function priceQuestion(RouterTurn $t): ?JsonResponse
+    {
+        if ($t->intent === null && ($answer = $t->talk->priceQuestion($t->conversation, $t->message, $t->widget)) !== null) {
+            return $this->responder->respondTalk($t->conversation, $answer);
         }
 
         return null;

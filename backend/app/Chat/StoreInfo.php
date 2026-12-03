@@ -10,6 +10,7 @@ use App\Guardrails\Guardrails;
 use App\Guardrails\PersonalDataMasker;
 use App\Knowledge\StoreKnowledge;
 use App\Models\Store;
+use App\Services\SpokenNumbers;
 use App\Services\TurkishText;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -52,6 +53,33 @@ class StoreInfo
         }
 
         return false;
+    }
+
+    // G1 (2026-12-01): mesajda mağaza bilgisi konusu olarak geçen kelimeler (normalize) — matches() ile aynı eşleşme (TOPICS:
+    // ifadenin son kelimesi kelime başı, öncekiler tam kelime). Sepete ekleme / odak için ad aramasında ad parçası sayılmazlar
+    // ("kapıda ödeme ile bunu sepete ekle" → "kapıda", "ödeme" ürün adı değil).
+    /** @return list<string> */
+    public static function topicWords(string $message): array
+    {
+        $words = TurkishText::words(PersonalDataMasker::withoutPlaceholders($message));
+        $found = [];
+        foreach (self::TOPICS as $topic) {
+            $parts = explode(' ', $topic);
+            $last = count($parts) - 1;
+            for ($start = 0; $start + $last < count($words); $start++) {
+                foreach ($parts as $offset => $part) {
+                    $word = $words[$start + $offset];
+                    if ($offset === $last ? ! str_starts_with($word, $part) : $word !== $part) {
+                        continue 2;
+                    }
+                }
+                foreach (array_keys($parts) as $offset) {
+                    $found[$words[$start + $offset]] = true;
+                }
+            }
+        }
+
+        return array_map('strval', array_keys($found));
     }
 
     /**
@@ -164,10 +192,20 @@ class StoreInfo
             return $this->quote($chunks, $message);
         }
 
-        // Cevaptaki her sayı parçalarda geçmeli (uydurma tutar / süre yok).
+        // G5: cevabın içerik kelimelerinin en az %60'ı bulunan parçalarda geçmeli (sorudaki kapsama hesabıyla aynı tanım ve
+        // eşik): parçada dayanağı olmayan cevap ("Yurtdışına gönderim var.") kullanılmaz, alıntıya dönülür.
+        if (! $this->covered($chunks, $answer)) {
+            $this->guards[] = 'rag_output_unsupported';
+            Log::info('Mağaza bilgisi cevabı parçalarda dayanaksız; alıntıya dönüldü.');
+
+            return $this->quote($chunks, $message);
+        }
+
+        // Cevaptaki her sayı parçalarda geçmeli (uydurma tutar / süre yok). G5: yazıyla sayılar da ("on dört gün" → 14).
         $source = implode(' ', array_column($chunks, 'text'));
-        foreach ($this->numbers($answer) as $number) {
-            if (! in_array($number, $this->numbers($source), true)) {
+        $sourceNumbers = array_merge($this->numbers($source), SpokenNumbers::spokenValues(TurkishText::normalize($source)));
+        foreach (array_unique(array_merge($this->numbers($answer), SpokenNumbers::spokenValues(TurkishText::normalize($answer)))) as $number) {
+            if (! in_array($number, $sourceNumbers, true)) {
                 Log::info('Mağaza bilgisi cevabında parçalarda olmayan sayı; alıntıya dönüldü.', ['number' => $number]);
 
                 return $this->quote($chunks, $message);
@@ -191,10 +229,13 @@ class StoreInfo
         return false;
     }
 
+    // Sorunun (bulma) ve G5'ten beri modelin cevabının (çıkış denetimi) kapsaması — aynı tanım, aynı eşik.
     private function covered(array $chunks, string $message): bool
     {
-        // Fiil çekimleri sayılmaz ("yapıyor musunuz", "ulaşırım", "edilir"): kapsama konunun isimleriyle ölçülür.
+        // Fiil çekimleri sayılmaz ("yapıyor musunuz", "ulaşırım", "edilir"): kapsama konunun isimleriyle ölçülür. G5: yazıyla
+        // sayılar da sayılmaz ("on dört") — sayılar ayrıca doğrulanır (rakam ve yazıyla).
         $terms = array_values(array_filter(TurkishText::words(PersonalDataMasker::withoutPlaceholders($message)), fn (string $word) => mb_strlen($word) >= 4
+            && ! SpokenNumbers::isNumberWord($word)
             && ! in_array($word, ['nedir', 'nasil', 'kadar', 'zaman', 'acaba', 'lutfen', 'sizin', 'sizde', 'miyim', 'misiniz', 'musunuz', 'icin', 'olan', 'var', 'yok'], true)
             && preg_match('/(yor|yorum|yoruz|yorsunuz|abilir|ebilir|abilirim|ebilirim|ilir|ilirim|irim|urum|arim|erim|ayim|eyim|sunuz|siniz|miyim|muyum)$/u', $word) !== 1));
 

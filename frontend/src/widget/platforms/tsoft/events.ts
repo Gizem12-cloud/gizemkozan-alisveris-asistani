@@ -141,6 +141,24 @@ export function watchTsoftCart(track: (event: EventInput) => void): void {
   }
 }
 
+// Gün işi G7b: sohbetten verilen siparişte (tsoftPlaceOrder) sipariş öncesi sepetin her satırı için order_complete —
+// temanın onay kancası bu yolda çalışmaz. Aynı sipariş numarası iki kez sayılmaz (onay sayfası açılırsa kanca da aynı
+// özeti görür). Numara bilinmiyorsa (onay verisi okunamadı) yine bir kez gönderilir.
+export function trackChatOrder(
+  transaction: string | null,
+  lines: { productId: string; variantId: string | null; quantity: number }[],
+  track: (event: EventInput) => void,
+): void {
+  try {
+    if (lines.length === 0 || (transaction !== null && alreadySeen(transaction))) return;
+    for (const line of lines) {
+      track(compact({ type: 'order_complete', product_id: toId(line.productId), variant_id: toId(line.variantId), quantity: toQuantity(line.quantity) }));
+    }
+  } catch {
+    // Olay kaybolur, sipariş etkilenmez.
+  }
+}
+
 // Sepet cevabındaki ürün: addedProduct (kod, varsa id, eklenen adet) ya da productId; kod sayfadaki PRODUCT_DATA'dan
 // ürün kimliğine çevrilir (ürün sayfası ve kategori listesi kodu ve id'yi birlikte verir).
 function resolveProduct(item: Record<string, unknown>): Omit<EventInput, 'type'> {

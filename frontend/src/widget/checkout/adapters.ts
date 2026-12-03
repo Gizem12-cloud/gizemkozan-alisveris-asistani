@@ -1,5 +1,6 @@
 import { createDevCheckout } from '../platforms/dev/checkout';
 import { createTsoftCheckout } from '../platforms/tsoft/checkout';
+import { rememberKnownAddress, rememberKnownName } from '../personalData';
 import type { CheckoutAdapter } from './types';
 
 // Sipariş adaptörü backend'in gönderdiği platformdan seçilir (hesap ve sepet adaptörü gibi). Yeni bir e-ticaret
@@ -17,9 +18,25 @@ export function checkoutAdapterFor(platform: string | null): CheckoutAdapter | n
 
   let adapter = instances.get(platform);
   if (!adapter) {
-    adapter = FACTORIES[platform]();
+    adapter = withKnownPersonalData(FACTORIES[platform]());
     instances.set(platform, adapter);
   }
 
   return adapter;
+}
+
+// Gün işi G6: bu sayfada yüklenen kayıtlı adreslerin ad soyadı ve açık adres parçaları widget'ın belleğine (gönderilecek
+// mesajda "[ad]" / "[adres bilgisi]" ile değiştirilir — personalData.ts).
+function withKnownPersonalData(adapter: CheckoutAdapter): CheckoutAdapter {
+  const addresses = adapter.addresses.bind(adapter);
+  return Object.assign(adapter, {
+    addresses: async () => {
+      const list = await addresses();
+      for (const item of list ?? []) {
+        rememberKnownName(item.name);
+        rememberKnownAddress(item.line);
+      }
+      return list;
+    },
+  });
 }

@@ -179,7 +179,8 @@ final class ProductTalk
     public function namedCards(ChatConversation $conversation, string $message, WidgetTurn $widget, bool $catalog): ?array
     {
         $search = app(ProductNameSearch::class);
-        $name = $search->knownTokens($widget->store, ProductNameQuery::fromMessage($message));
+        // G1 (b): mağaza bilgisi konu sözleri ("kapıda ödeme", "kargo") ad parçası değil.
+        $name = $search->knownTokens($widget->store, ProductNameQuery::fromMessage($message)->without(StoreInfo::topicWords($message)));
 
         if ($name->isEmpty()) {
             return null;
@@ -213,6 +214,67 @@ final class ProductTalk
         }
 
         return $cards;
+    }
+
+    // --- Fiyat sorusu (G2, 2026-12-01) ---
+
+    // "Örnek Ürün 7 kaç para", "X'in fiyatı ne", "X ne kadar", "X kaça": ürün kartı + fiyat, model çağrılmaz. Ürün: adı ad
+    // aramasıyla tek bir ürüne uyuyorsa o; mesajda ad yoksa ("bu ne kadar") odaktaki ürün tekse o. Mesajda mağaza bilgisi
+    // konusu varsa ("kargo ne kadar") fiyat sorusu değil (bugünkü gibi mağaza bilgisine gider). null = bu dal değil.
+    public function priceQuestion(ChatConversation $conversation, string $message, WidgetTurn $widget): ?array
+    {
+        $name = self::priceQuestionName($message);
+        if ($name === null) {
+            return null;
+        }
+
+        $named = $this->namedCards($conversation, $name, $widget, catalog: true);
+        if ($named !== null) {
+            return count($named) === 1 ? $this->reply(self::priceReply($named[0]), [$named[0]]) : null;
+        }
+
+        // Ad yok: mesajın geri kalanı yalnız dolgu / gösterici ("bu", "bunun") olmalı; bilinmeyen bir ad ("çorap") odağa düşmez.
+        if (! ProductNameQuery::fromMessage($name)->isEmpty()) {
+            return null;
+        }
+
+        $cards = $this->focus($conversation, $name, $widget)['cards'];
+
+        return count($cards) === 1 ? $this->reply(self::priceReply($cards[0]), [$cards[0]]) : null;
+    }
+
+    // Fiyat sorusuysa mesajın fiyat sözü atılmış hâli (normalize; ad araması bunun üstünde), değilse null. Fiyat sözü mesajın
+    // sonunda olmalı: "kaç para", "kaça", "ne kadar", "fiyatı (ne / nedir / ne kadar / kaç / kaç para)" (+ "acaba").
+    public static function priceQuestionName(string $message): ?string
+    {
+        if (StoreInfo::topicWords($message) !== []) {
+            return null;
+        }
+
+        $normalized = rtrim(TurkishText::normalize($message), " \t\n?!.");
+        $pattern = '/(?:^|\s)(?:fiyat\p{L}*(?:\s+(?:nedir|ne\s+kadar|ne|kac\s+para|kac))?|kac\s+para|kaca|ne\s+kadar)(?:\s+acaba)?$/u';
+        if (preg_match($pattern, $normalized, $match, PREG_OFFSET_CAPTURE) !== 1) {
+            return null;
+        }
+
+        return trim(substr($normalized, 0, $match[0][1]));
+    }
+
+    // Cevap metni: bayi ürününde fiyat söylenmez; satışa kapalı üründe söylenmez (G3); indirimli üründe indirimli + liste
+    // fiyatı (G3); normal üründe "{ad}: {fiyat}.".
+    public static function priceReply(array $card): string
+    {
+        if (($card['price_requires_login'] ?? false) === true) {
+            return 'Fiyatı görmek için bayi girişi gerekiyor.';
+        }
+        if (($card['not_for_sale'] ?? false) === true) {
+            return 'Bu ürün şu an satışta değil.';
+        }
+        if (($card['discount_price'] ?? null) !== null) {
+            return $card['name'].': '.ShownResultsFollowUp::priceText($card['discount_price']).' (liste fiyatı '.ShownResultsFollowUp::priceText($card['price']).').';
+        }
+
+        return $card['name'].': '.ShownResultsFollowUp::priceText($card['price']).'.';
     }
 
     // --- Seçenek / stok sorusu ---
@@ -354,6 +416,11 @@ final class ProductTalk
         // Gece işi 7c-2: fiyatı bayi girişine bağlı ürün sohbetten sepete eklenmez (aksiyon yok).
         if (($card['price_requires_login'] ?? false) === true) {
             return $this->reply(ChatTools::PRICE_REQUIRES_LOGIN_REPLY, [$card]);
+        }
+
+        // G3: satışa kapalı ürün sepete eklenmez.
+        if (($card['not_for_sale'] ?? false) === true) {
+            return $this->reply(ChatTools::NOT_FOR_SALE_REPLY, [$card]);
         }
 
         if ($quantity < 1 || $quantity > self::MAX_QUANTITY) {
@@ -552,7 +619,7 @@ final class ProductTalk
         }
 
         $search = app(ProductNameSearch::class);
-        $name = $search->knownTokens($widget->store, ProductNameQuery::fromMessage($message));
+        $name = $search->knownTokens($widget->store, ProductNameQuery::fromMessage($message)->without(StoreInfo::topicWords($message)));
         if ($name->isEmpty()) {
             return null;
         }
@@ -568,7 +635,13 @@ final class ProductTalk
 
         if (preg_match('/(?<![\p{L}])en\s+(?:ucuz|uygun)/u', $normalized) === 1 || preg_match('/(?<![\p{L}])en\s+pahali/u', $normalized) === 1) {
             $cheapest = preg_match('/(?<![\p{L}])en\s+(?:ucuz|uygun)/u', $normalized) === 1;
-            usort($cards, fn (array $a, array $b) => $cheapest ? (float) $a['price'] <=> (float) $b['price'] : (float) $b['price'] <=> (float) $a['price']);
+            // G3: geçerli fiyat; fiyatı gösterilmeyen kart (bayi, satışa kapalı) sıralamaya girmez.
+            $cards = array_values(array_filter($cards, fn (array $card) => ChatTools::effectivePrice($card) !== null));
+            if ($cards === []) {
+                return null;
+            }
+            usort($cards, fn (array $a, array $b) => $cheapest ? (float) ChatTools::effectivePrice($a) <=> (float) ChatTools::effectivePrice($b)
+                : (float) ChatTools::effectivePrice($b) <=> (float) ChatTools::effectivePrice($a));
 
             return $cards[0];
         }

@@ -1323,3 +1323,54 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 - widget build 405,86 kB (gzip 121,95 kB), widget.js 200 + yeni ETag, ngrok 200. Son ölçüm: PHPUnit 633/633 (intent ve legacy), Vitest 510/510, geliştirme 133/138 · YANLIŞ 2, sınav 29/34 · YANLIŞ 1, hız 1,29 sn.
 - Demo'daki test sohbetleri: 158 (H10 "gömlek göster"), 239-241 (7c-1 "deri" yeniden üretimi), 402 (SON kontrolü).
 
+
+### Gün işi — G0: hazırlık (2026-12-01)
+
+- git temiz (HEAD 078e16b). Yedek `~/desktop/projeler/yedek/demo-20261201-1413.dump` (pg_restore -l: 29 TABLE DATA). Betikler `gun-yedek/` (gece-yedek'ten).
+- TABAN: PHPUnit 633/633 (intent ve legacy), Vitest 510/510, geliştirme YANLIŞ 2 · 133/138 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 3,35 sn (HEAD'de iki kez; gecenin 1,29'undan farkı "bugün hava nasıl" model çağrısı ~2,5 sn).
+
+### Gün işi — G1: ek atma ve kelime başı eşleşmesi
+
+- `ProductNameQuery::tokenInWords` + `PostgresProductNameSearch::pattern` (aynı kural), `ProductNameQuery::without` / `isFillerWord`, `StoreInfo::topicWords`, `ProductTalk::namedCards` / `pick`, `ChatTools::matchColor` (+ `isCompoundHead`).
+- Tarama (mağaza 1 ve 2; liste + geliştirme setinin 269 kelimesi): önce "kapıda" → Kapüşonlu Mont, "kargo" → Kargo (Cepli) Pantolon, "bere" → Bermuda Şort, "gün/günü/günde" → Günlük Spor Ayakkabı, "kışın" → Kısa…, "yaz" → Yazlık, "başka" → Baskılı / Basketbol; sonra hepsi boş (kargo konu sözü olarak atılıyor), "bere" → yalnız Bere, "bot" → yalnız adında tam "Bot" geçenler. Kategori bağlanmalarında değişiklik ve yanlış bağlanma yok.
+- Test: `NameAndColorWholeWordTest` (5). PHPUnit 638/638 iki yolla; geliştirme 133/138; sınav 29/34; hız 3,66.
+
+### Gün işi — G2: arama sırası ve fiyat sorusu
+
+- `ChatTools::searchProducts` ORDER BY id, `SemanticProductSearch` ORDER BY benzerlik + product_id, `ShownResultsFollowUp` eşitlikte id; `ProductTalk::priceQuestion` / `priceQuestionName` / `priceReply`, IntentRouter `priceQuestion` adımı; eval `price_question`; dolgu listesine bunun / şunun / onun.
+- Testler: `PriceQuestionTest` (6); `RouterCharacterizationTest` toleransı kaldırıldı + izinli fark gelistirme-139 / 140. Geliştirme setine 3 cümle (139-141). PHPUnit 644/644 iki yolla; geliştirme 136/141; sınav 29/34; hız 3,52.
+
+### Gün işi — G3: ürün sayfasından indirimli fiyat ve satış durumu
+
+- Migration `2026_12_01_100001_add_discount_and_sale_status_to_products_table` (demo'da çalıştı). TsoftCatalogSource: `productDiscount` (ld+json üstü çizili fiyat / seçili varyant), `variantDiscounts` + `variantDiscount` (sayfadaki varyant verisi; görünmeyen varyant ürünün indirimini yalnız aynı liste fiyatında alır), `notForSale`; ProductData / VariantData / CatalogImporter (okunamayan sayfada önceki değer); JsonCatalogSource `discount_price`; ChatTools kart alanları, `effectivePrice`, süzgeç / sıralama; ProductTalk ekleme reddi ve fiyat sorusu metinleri; ChatResponder modele geçerli fiyat; widget kartı (üstü çizili liste fiyatı, satışa kapalı notu), oturum kaydı, sesli özet.
+- Demo senkronu (yalnız GET): 89 ürün; 1 bayi, 1 satışa kapalı, 8 indirimli (771, 779, 788, 794, 812, 828, 851, 855). 783'ün "Sepette 90 / Havale fiyatı 90" ödeme yöntemine bağlı → indirimsiz.
+- Testler: `DiscountAndSaleStatusTest` (7), `discountCard.test.tsx` (4). PHPUnit 651/651 iki yolla; Vitest 514; geliştirme 136/141; sınav 29/34; hız 3,24.
+
+### Gün işi — G4: boş kategoriler (geri alındı)
+
+- İki deneme (bütün kataloglar → 58 kırmızı; mağaza kataloğu → 11; stoklu ürünü olmayan mağaza hariç → 1). Kalan kırmızı `ChatFieldsFlowTest::test_widget_question_loop_resolves_to_products` (ürünsüz Gömlek soru seçeneği bekleniyor). `restore.sh G3`: patch aynı, PHPUnit 651/651.
+
+### Gün işi — G5: mağaza bilgisi doğruluğu
+
+- `HtmlText` (`text()` blok arası boşluk, `sectionRoot()`), `StoreInfo` (cevap kapsaması, yazıyla sayılar, kapsamadan sayı kelimeleri çıktı), `SpokenNumbers::spokenValues`. Demo: iletişim parçası "İletişim Bilgileri E-Posta …", garanti parçası "Garanti ve İade Koşulları Cayma Hakkı …".
+- Testler: `RagAnswerCheckTest` (4; guard denetimi intent yoluna sabit). StoreKnowledgeTest yeşil. PHPUnit 655/655 iki yolla; geliştirme 136/141; sınav 29/34; hız 3,80.
+
+### Gün işi — G6: ad ve adres maskeleme
+
+- Widget: `personalData.ts` (adres işareti, `maskAddress`, bilinenler kaydı + `maskKnownPersonalData`), `checkout/adapters.ts` (yüklenen adresler bilinenlere), T-Soft `parseAddress` (tam açık adres), `AccountAdapter.knownFullName` (T-Soft FIRST_NAME + LAST_NAME), akış `addressAsk` + `addresses.newForm`, `AddressBookCard.startNew`, `WidgetChat.handleSend`. Backend: `PersonalDataMasker` (ADDRESS / NAME yer tutucuları, `maskAddress`).
+- İlk denemede ad soyadı `Session`'a eklemek `tsoftAccount.test.ts`'in iki beklentisini bozdu → adaptörde ayrı isteğe bağlı fonksiyon.
+- Testler: `g6NameAddressMasking.test.tsx` (6), `AddressMaskingTest` (2). PHPUnit 657/657 iki yolla; Vitest 520; geliştirme 136/141; sınav 29/34; hız 1,32.
+
+### Gün işi — G7: widget sepet senkronu
+- `platforms/tsoft/themeCart.ts`, `cart.ts` (`syncAfterChange`). Test `tsoftThemeSync.test.ts` (5). Vitest 525, tsc / lint temiz, build 411 kB.
+
+### Gün işi — G7b: sipariş akışı
+- Backend: `CheckoutIntent` (sipariş + işlem fiili), `ChatTools::addToCartIntent` ("vermeden" vb. istek değil), eval `checkout` + 4 cümle. Widget: `placeOrder.ts` (adım kaydı, olaylar, sayaç), `events.ts` `trackChatOrder`, `events/index.ts` `flushEventsNow`, `checkout/types.ts` `OrderLine`, CheckoutCard satırları geçirir.
+- Testler: `CheckoutOrderVerbTest` (2), `g7bOrderFlow.test.tsx` (5). PHPUnit 659/659 iki yolla; Vitest 530; geliştirme 140/145; sınav 29/34; hız 1,31.
+
+### Gün işi — G8: IntentRouter ve eval
+- Migration `2026_12_01_100002_add_route_to_chat_messages_table` (demo'da çalıştı), `IntentRouter::RULES` + route kaydı, `App\AI\EvalChatModel`, `ChatCatalogEval::routerDecide` / `decisionFromTurn`; eski kopya kod ve `--eski` silindi.
+- Eval: eski 140/145 · 2 · 3 ve 29/34 · 1 · 4; yeni (deneme 2) aynı. Test `IntentRouterRouteTest` (4). PHPUnit 663/663 iki yolla; Vitest 530; hız 1,32.
+
+### Gün işi — SON
+- widget build 411,90 kB (gzip 123,82 kB), widget.js 200 + yeni ETag, ngrok 200. Son ölçüm (G8): PHPUnit 663/663 (intent ve legacy), Vitest 530/530, lint / tsc temiz, geliştirme 140/145 · YANLIŞ 2 · 3, sınav 29/34 · YANLIŞ 1 · 4, hız 1,32 sn.

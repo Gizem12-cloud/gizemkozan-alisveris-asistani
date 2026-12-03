@@ -12,7 +12,9 @@ use App\Search\ProductNameSearch;
 // Güçlü ifadeler: "siparişi / alışverişi tamamla", "ödeme yap / ödemeye geç", "siparişi / sepeti onayla",
 // "sepeti tamamla". Zayıf: "satın almak istiyorum" — sadece belirli bir ürünü göstermiyorsa (gösterici, ürün adı,
 // katalog araması ya da ürün sayfası yoksa); "bunu satın almak istiyorum" sepete ekleme olarak kalır.
-// Bilerek dışarıda: "sipariş vermek istiyorum" — geliştirme setinde sepete ekleme isteği olarak bekleniyor (06 Tur 7).
+// Gün işi G7b (2026-12-01): "sipariş" (ekli biçimleriyle) + işlem fiili (ver, tamamla, oluştur, bitir, geç, onayla) birlikte →
+// sipariş kartı ("siparişi ver", "siparişimi oluştur", "siparişe geçelim"). "sipariş vermek istiyorum" sepete ekleme dalının
+// da açık isteği olduğu için IntentRouter'da bugünkü sıra korunur (önce sepete ekleme; doğrudan ekleme çıkarsa kart).
 //
 // Sipariş başlatmayanlar (inceleme, 2026-10-21): geçmiş zaman ("ödeme yaptım", "siparişi tamamladım"), "-madan /
 // -meden", yapamama ("geçemedim", "yapamıyorum"), şikâyet ve soru ("hata alıyorum", "ne kadar", "öğrenmek
@@ -26,7 +28,13 @@ final class CheckoutIntent
     private const PAYMENT_VERBS = ['yap', 'gec', 'adim'];
 
     // Fiil kökleri: kökten sonraki kısım zaman/olumsuzluk için denetlenir ("yap|tim", "gec|emedim", "tamamla|madan").
-    private const VERB_STEMS = ['tamamla', 'onayla', 'yap', 'gec', 'ode'];
+    private const VERB_STEMS = ['tamamla', 'onayla', 'yap', 'gec', 'ode', 'ver', 'olustur', 'bitir'];
+
+    // G7b: siparişle birlikte işlem fiilleri ve istek bildiren ekleri (normalize; fiilin kendisi, -in/-iniz, -elim, -ebilir,
+    // -mek / -meyi, geniş zaman "verir misin", -sene, gelecek, şimdiki). Edilgen ("verildi"), olumsuz emir ("verme"),
+    // "gece" / "gecikme" gibi aynı harflerle başlayan başka sözler bu eklere uymaz; geçmiş / -madan / yapamama ayrıca engelli.
+    private const ORDER_ACTION_VERBS = ['ver', 'tamamla', 'olustur', 'bitir', 'gec', 'onayla'];
+    private const ORDER_ACTION_SUFFIX = '/^(?:|[iu]n|[iu]n[iu]z|y?[ae]l[iu]m|y?[ae]bil\p{L}*|m[ae]k\p{L}*|m[ae]y[iu]|[iaeu]?r|s[ae]n[ae]|y?[ae]c[ae][gk]\p{L}*|[iu]?yor\p{L}*)$/u';
 
     // Geçmiş zaman (-dı/-tı + kişi), duyulan geçmiş (-mış), -madan/-meden, yapamama (-amıyor/-emiyor), olumsuz şimdiki
     // zaman (-mıyor) ve gelecek (-mayacak). Normalize: ı→i, ü→u.
@@ -100,7 +108,22 @@ final class CheckoutIntent
 
         return ($completes && $this->anyStartsWith($words, [...self::ORDER_OBJECTS, 'sepet']))
             || ($confirms && $this->anyStartsWith($words, ['siparis', 'sepet']))
-            || ($this->anyStartsWith($words, ['odeme']) && $this->anyStartsWith($words, self::PAYMENT_VERBS));
+            || ($this->anyStartsWith($words, ['odeme']) && $this->anyStartsWith($words, self::PAYMENT_VERBS))
+            || ($this->anyStartsWith($words, ['siparis']) && $this->hasOrderAction($words));
+    }
+
+    // G7b: işlem fiili istek bildiren bir biçimde ("ver", "verelim", "oluştur", "geçebilir", "tamamlar").
+    private function hasOrderAction(array $words): bool
+    {
+        foreach ($words as $word) {
+            foreach (self::ORDER_ACTION_VERBS as $stem) {
+                if (str_starts_with($word, $stem) && preg_match(self::ORDER_ACTION_SUFFIX, substr($word, strlen($stem))) === 1) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function isComplaintOrQuestion(array $words): bool

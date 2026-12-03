@@ -1,5 +1,6 @@
 import { productImage } from '../../cardMedia';
 import type { AddToCartInput, AddToCartResult, CartAdapter, CartChangeResult, CartContents, CartLine } from '../../cart/types';
+import { syncThemeCart } from './themeCart';
 
 // T-Soft sepet adaptörü (06): sepete ekleme mağazanın kendi ucuna, aynı origin'den ve müşterinin çerezleriyle
 // (tarayıcı ekler) gider — backend T-Soft'a sepet için hiç bağlanmaz (ana kural). Biçim temanın common.js →
@@ -49,7 +50,10 @@ export function createTsoftCart(): CartAdapter {
         return { ok: false, message: NOT_ADDED };
       }
 
-      return toResult(body);
+      const result = toResult(body);
+      // G7: başarılı eklemede sitenin sepet göstergeleri (sayaç toResult'ta) — mini sepet, sepet sayfası.
+      if (result.ok) await syncAfterChange(body, false);
+      return result;
     },
 
     async getBasket() {
@@ -243,7 +247,7 @@ async function changeLine(productId: string, variantId: string | null, urlFor: (
   if (!isRecord(body)) return { ok: false, message: NOT_CHANGED };
 
   if (Number(body.status) === 1) {
-    updateThemeCounter(body);
+    await syncAfterChange(body, true);
     return { ok: true };
   }
 
@@ -303,6 +307,21 @@ function toResult(body: unknown): AddToCartResult {
   const url = sameOriginPath(body.url);
   const message = statusText ?? NOT_ADDED;
   return url !== null ? { ok: false, message, url } : { ok: false, message };
+}
+
+// G7: başarılı değişiklikten sonra temanın göstergeleri (themeCart.ts). Cevapta toplamlar yoksa (cevap biçimi değişirse)
+// sayaç taze cart/load'dan hesaplanır; sayaç eklemede toResult'ta zaten güncellendi (counter false).
+async function syncAfterChange(body: unknown, counter: boolean): Promise<void> {
+  if (!counter) {
+    syncThemeCart(null);
+    return;
+  }
+  if (isRecord(body) && 'totalQuantity' in body && 'totalPrice' in body) {
+    syncThemeCart({ count: body.totalQuantity, total: body.totalPrice });
+    return;
+  }
+  const loaded = await loadCart();
+  syncThemeCart(loaded !== null && loaded !== 'locked' ? { count: sumQuantities(loaded.rows), total: loaded.total ?? 0 } : null);
 }
 
 // Temanın başarılı eklemeden sonra yaptığının aynısı (karar C): CART_COUNT = totalQuantity, CART_TOTAL = totalPrice

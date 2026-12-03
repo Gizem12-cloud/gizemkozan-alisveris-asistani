@@ -174,6 +174,8 @@ class JsonCatalogSource implements CatalogSource
             imageUrl: null,
             inStock: $inStock,
             variants: $variants,
+            // G3: katalog dosyasında indirim alanı varsa (discount_price), yoksa indirimsiz.
+            discountPrice: array_key_exists('discount_price', $item) && $item['discount_price'] !== null ? $this->price($item['discount_price'], $label) : null,
         );
     }
 
@@ -212,6 +214,7 @@ class JsonCatalogSource implements CatalogSource
                 options: $optionList,
                 inStock: $this->stock($item['stock'] ?? null, $label) > 0,
                 price: array_key_exists('price', $item) ? $this->price($item['price'], $label) : null,
+                discountPrice: array_key_exists('discount_price', $item) && $item['discount_price'] !== null ? $this->price($item['discount_price'], $label) : null,
             );
         }
 

@@ -1,3 +1,4 @@
+import { cardPrice } from '../cart/selection';
 import { cartSummaryText } from '../cart/summaryText';
 import type { CartAdapter } from '../cart/types';
 import type { ProductCard, WidgetMessage } from '../types';
@@ -37,8 +38,9 @@ export function replySpeech(message: WidgetMessage): string {
 
 export function productSummary(products: ProductCard[]): string {
   const item = (product: ProductCard) => {
-    // 7c-2: fiyatı olmayan kart (bayi girişi, 0 / boş) fiyatsız okunur.
-    const price = product.price === null || Number(product.price) <= 0 ? '' : speakPrice(product.price);
+    // 7c-2: fiyatı olmayan kart (bayi girişi, 0 / boş) fiyatsız okunur. G3: indirimli fiyat varsa o; satışa kapalı fiyatsız.
+    const current = cardPrice(product).price;
+    const price = product.not_for_sale === true || current === null || Number(current) <= 0 ? '' : speakPrice(current);
     return price ? `${product.name.trim()}, ${price}` : product.name.trim();
   };
 

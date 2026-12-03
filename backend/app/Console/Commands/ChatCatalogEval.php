@@ -2,15 +2,21 @@
 
 namespace App\Console\Commands;
 
-use App\Chat\ProductTalk;
-use App\Chat\SemanticSearch;
-use App\Chat\StoreInfo;
-use App\Guardrails\Guardrails;
 use App\Chat\ShownResultsFollowUp;
+use App\AI\EvalChatModel;
+use App\AI\ModelGateway;
+use App\Chat\Pipeline\MessagePipeline;
+use App\Guardrails\PersonalDataMasker;
 use App\Models\Category;
+use App\Models\ChatConversation;
+use App\Models\ChatMessage;
+use App\Models\ChatTrace;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use App\Models\Store;
 use App\Tenancy\StoreContext;
 use App\Services\ChatTools;
+use App\Services\WidgetTurn;
 use Illuminate\Console\Command;
 use JsonException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
@@ -19,14 +25,14 @@ class ChatCatalogEval extends Command
 {
     protected $signature = 'chat:catalog-eval
         {store : Mağazanın ID\'si}
-        {file : Cümle dosyasının yolu (JSON listesi; her kayıtta message, isteğe bağlı before ve expect: category, asks_question, add_to_cart, quantity, max_price, min_price, color, follow_up, variant_question, semantic, semantic_categories, store_info, store_info_page, guard)}
+        {file : Cümle dosyasının yolu (JSON listesi; her kayıtta message, isteğe bağlı before ve expect: category, asks_question, add_to_cart, quantity, max_price, min_price, color, follow_up, variant_question, semantic, semantic_categories, store_info, store_info_page, guard, price_question, checkout)}
         {--sadece-skor : Cümleleri ve beklentileri yazmaz, sadece sayıları (adı "sinav" ile başlayan dosyada zorunlu)}';
 
     protected $description = 'Cümle dosyasını mağazanın kataloğunda botun ilk mesaj kararıyla ölçer (kod katmanı; sohbet modeli çağrılmaz — anlamsal aramada sadece sorgu vektörü için gömme modeli): doğru / YANLIŞ / ertelendi';
 
     // Desteklenen expect anahtarları. Yeni anahtar eklenince buraya, invalidExpectation() ve check()'e birer dal
     // eklenir. Bilinmeyen anahtar varsa ölçüm başlamaz (yazım hatası sessizce "geçti" sayılmasın).
-    private const EXPECT_KEYS = ['category', 'asks_question', 'add_to_cart', 'quantity', 'max_price', 'min_price', 'color', 'follow_up', 'variant_question', 'semantic', 'semantic_categories', 'store_info', 'store_info_page', 'guard'];
+    private const EXPECT_KEYS = ['category', 'asks_question', 'add_to_cart', 'quantity', 'max_price', 'min_price', 'color', 'follow_up', 'variant_question', 'semantic', 'semantic_categories', 'store_info', 'store_info_page', 'guard', 'price_question', 'checkout'];
 
     // Sprint Bölüm 1: "before" = aynı sohbette ölçülen cümleden önceki mesajlar (en fazla bu kadar).
     private const MAX_BEFORE = 10;
@@ -71,7 +77,7 @@ class ChatCatalogEval extends Command
     private function evaluate(ChatTools $tools, Store $store, string $file, array $cases, bool $scoreOnly): int
     {
         $this->line(OutputFormatter::escape("Mağaza: {$store->name} (id {$store->id}) · ".count($cases)." cümle · {$file}"));
-        $this->line('Botun kararı ölçülür (kod katmanı; sohbet modeli çağrılmaz, anlamsal aramada sorgu vektörü gömülür); her cümle yeni bir sohbette — "before" varsa önce o mesajlar.');
+        $this->line('Botun kararı widget yolundan ölçülür (IntentRouter; sohbet modeli yerine araç çağırmayan sahte model, anlamsal aramada sorgu vektörü gömülür; kayıtlar geri alınır); her cümle yeni bir sohbette — "before" varsa önce o mesajlar.');
 
         if ($scoreOnly) {
             $this->line('Sadece skor: cümleler ve beklentiler yazılmaz.');
@@ -82,7 +88,7 @@ class ChatCatalogEval extends Command
         $results = [];
 
         foreach ($cases as $index => $case) {
-            $decision = $this->decide($tools, $case, $store);
+            $decision = $this->routerDecide($tools, $case, $store);
             $outcome = self::CORRECT;
             $notes = [];
 
@@ -146,125 +152,104 @@ class ChatCatalogEval extends Command
         }
     }
 
-    // Botun kararı — controller'ın yaptığının aynısı: extractFilters → mergeState → aday varsa decideNextStep. Aday
-    // yoksa controller karar akışına girmez (Ollama ya da marka yolu): "karar yok". "before" varsa önce o mesajlar
-    // aynı sohbette işlenir (hafıza birikir, sorulan soru bekleyen soru olur); ürün gösteren bir önceki tur varsa
-    // gösterilen sonuçlar üzerinde takip (follow_up) ölçülür. Kartlar eval'de aranmaz: follow_up sadece niyettir.
-    private function decide(ChatTools $tools, array $case, Store $store): array
+
+
+
+    // Gün işi G8 (2026-12-01): cümle (ve "before" mesajları) gerçek widget yolundan geçer — MessagePipeline → IntentRouter —
+    // geri alınan bir veritabanı işlemi içinde (test veritabanı mantığı: hiçbir kayıt kalmaz). Sohbet modeli yerine araç
+    // çağırmayan sahte model (mağaza bilgisinde bulunan ilk parçanın ilk cümlesi; diğerlerinde boş cevap); anlamsal aramada
+    // sorgu vektörü yine gömülür. Beklentiler cevaptan (ürünler, soru, aksiyonlar, kaynak), cevabı veren daldan
+    // (chat_messages.route), sohbetin hafızasından ve turun guard adlarından okunur.
+    private function routerDecide(ChatTools $tools, array $case, Store $store): array
     {
-        $state = $tools->emptyState();
-        $shown = false;
+        DB::beginTransaction();
+        try {
+            $gateway = new ModelGateway(new EvalChatModel, app(PersonalDataMasker::class), app(StoreContext::class));
+            $conversation = ChatConversation::create(['store_id' => $store->id, 'visitor_id' => (string) Str::uuid()]);
+            $result = null;
+            $shown = false;
+            foreach ([...($case['before'] ?? []), $case['message']] as $message) {
+                $before = ['shown' => $shown, 'state' => array_merge($tools->emptyState(), $conversation->fresh()->context ?? [])];
+                $floor = (int) ChatMessage::acrossStores()->where('conversation_id', $conversation->id)->max('id');
+                $traceFloor = (int) ChatTrace::acrossStores()->where('conversation_id', $conversation->id)->max('id');
+                $data = app(MessagePipeline::class)->handle($conversation->fresh(), $message, $gateway, $tools->forStore($store), new WidgetTurn($store))->getData(true);
+                $route = ChatMessage::acrossStores()->where('conversation_id', $conversation->id)->where('id', '>', $floor)
+                    ->where('role', 'assistant')->orderByDesc('id')->value('route');
+                $guards = ChatTrace::acrossStores()->where('conversation_id', $conversation->id)->where('id', '>', $traceFloor)
+                    ->pluck('guards')->flatten()->filter()->values()->all();
+                $result = [$data, $route, $guards, $conversation->fresh()->context ?? $tools->emptyState(), $message, $before];
+                $shown = ($data['products'] ?? []) !== [];
+            }
 
-        foreach ($case['before'] ?? [] as $previous) {
-            $turn = $this->turn($tools, $previous, $store, $state, $shown, true);
-            $state = $turn['state'];
-            $shown = $shown || $turn['kind'] === 'products' || $turn['follow_up'] !== null;
+            return $this->decisionFromTurn($tools, $store, ...$result);
+        } finally {
+            DB::rollBack();
         }
-
-        return $this->turn($tools, $case['message'], $store, $state, $shown, ($case['before'] ?? []) !== []);
     }
 
-    private function turn(ChatTools $tools, string $message, Store $store, array $state, bool $shown, bool $inConversation): array
+    private function decisionFromTurn(ChatTools $tools, Store $store, array $data, ?string $route, array $guards, array $context, string $message, array $before): array
     {
-        $filters = $tools->extractFilters($message);
-        // Mimari revizyon 5: mağaza bilgisi sorusu mu (controller'da ürün dallarından önce) ve hangi sayfadan cevaplanır
-        // (bulma + kapsama; model çağrılmaz). Sayfa yoksa null = "bulamadım".
-        $storeInfo = app(StoreInfo::class);
-        $info = ['store_info' => $storeInfo->matches($message, $filters)];
-        $info['store_info_page'] = $info['store_info'] ? ($storeInfo->locate($store, $message)[0]['title'] ?? null) : null;
-        // 06 Tur 7: sepete ekleme dalı (widget yolu; sayfa bağlamı ve gösterilmiş ürün yok). Hedef ürün ölçülmez.
-        $intent = $tools->addToCartIntent($message);
-        $cart = ['add_to_cart' => $tools->routesToAddToCart($intent, $filters), 'quantity' => $intent['quantity'] ?? null];
-        $followUp = $shown ? ShownResultsFollowUp::intent($message, $filters, $state) : null;
-        // 2026-11-23 gece: odaktaki ürünün seçenek / stok sorusu ("pembe rengi yok mu"). Sohbette ürün gösterildiyse
-        // controller bunu ürünün varyantlarından cevaplar (ProductTalk), yeni arama yapmaz.
-        $variantQuestion = $intent === null && ProductTalk::isAvailabilityQuestion($message);
-
-        $answeredQuestion = ($state['pending_question'] ?? null) !== null
-            && $tools->matchPendingOption($state['pending_question'], $message) !== null;
-        $merged = $tools->mergeState($state, $filters, $message);
-        // Controller'daki kural: sinyalsiz takip mesajında eski hafıza yeniden uygulanmaz. İlk mesajda aday ancak
-        // bir sinyalden doğar, bu yüzden kural sadece sohbet içinde uygulanır (eski kayıtların sonucu değişmez).
-        $hasSignal = $filters['category_candidates'] !== [] || $filters['gender'] !== null || $filters['brand'] !== null
-            || $filters['color'] !== null || $filters['min_price'] !== null || $filters['max_price'] !== null || $answeredQuestion;
-
-        $category = ($inConversation && ! $hasSignal) || ($shown && $variantQuestion && $followUp === null)
-            ? ['kind' => 'none']
-            : $this->decideCategory($tools, $store, $filters, $merged);
-
-        // Mimari revizyon 4 (controller'la aynı): kategori kelimesi yok, cinsiyet + tarif → önce anlamsal arama.
-        if ($filters['category_candidates'] === [] && $filters['gender'] !== null && $filters['brand'] === null && ! $cart['add_to_cart']
-            && $followUp === null && ($semantic = app(SemanticSearch::class)->answer($tools, $store, $message, $filters)) !== null) {
-            $category = $this->semanticDecision($store, $semantic);
-        }
-
-        // Mimari revizyon 4: controller'daki gibi — kod aday bulamadıysa ve önceki dallar (sepete ekleme, takip, seçenek
-        // sorusu) tutmadıysa anlamsal arama; uygun değilse "karar yok" (model).
-        if ($category['kind'] === 'none' && $merged['category_candidates'] === [] && ! $cart['add_to_cart'] && $followUp === null
-            && ! ($shown && $variantQuestion)
-            && ($semantic = app(SemanticSearch::class)->answer($tools, $store, $message, $filters)) !== null) {
-            $category = $this->semanticDecision($store, $semantic);
-        }
-
-        if (($category['question_data'] ?? null) !== null) {
-            $merged['pending_question'] = $category['question_data'];
-        }
-        unset($category['question_data']);
-
-        // Gece işi 8a: girdi guard'ı (Guardrails'in giriş sınıflandırması; model çağrılmaz).
-        $guard = ['guard' => app(Guardrails::class)->inputGuard($message)];
-
-        return $cart + $category + $info + $guard + ['state' => $merged, 'follow_up' => $followUp, 'variant_question' => $variantQuestion];
-    }
-
-    private function semanticDecision(Store $store, array $semantic): array
-    {
+        $state = array_merge($tools->emptyState(), $context);
+        $actions = $data['actions'] ?? [];
+        $reply = (string) ($data['reply'] ?? '');
+        $products = $data['products'] ?? [];
         $paths = $this->categoryPaths($store);
 
-        return ['kind' => 'semantic', 'paths' => array_map(
-            fn (array $card) => $this->normalizePath($paths[$card['category_id']] ?? (string) $card['category_id']),
-            array_slice($semantic['products'], 0, 3),
-        ), 'source' => $semantic['path'] === 'a' ? ' (ürün sözlüğü)' : ' (tarif dili)'];
-    }
-
-    private function decideCategory(ChatTools $tools, Store $store, array $filters, array $state): array
-    {
-        if ($state['category_candidates'] === []) {
-            return ['kind' => 'none'];
+        $category = ['kind' => 'none'];
+        if ($route === 'anlamsal' && $products !== []) {
+            $category = ['kind' => 'semantic', 'paths' => array_map(fn (array $card) => $this->normalizePath($paths[$card['category_id']] ?? (string) $card['category_id']),
+                array_slice($products, 0, 3)), 'source' => ''];
+        } elseif ($route === 'kategori' && ($data['question'] ?? null) !== null && $state['category_candidates'] !== []) {
+            $category = ['kind' => 'question', 'paths' => $this->sortedPaths($store, array_column($state['category_candidates'], 'id')),
+                'options' => array_column($data['question']['options'] ?? [], 'label'), 'source' => ''];
+        } elseif ($route === 'kategori' && $state['category_candidates'] !== []) {
+            $decision = $tools->decideNextStep($state);
+            if ($decision['action'] === 'show_products') {
+                $category = ['kind' => 'products', 'paths' => $this->sortedPaths($store, $decision['filters']['category_ids']), 'source' => ''];
+            }
         }
 
-        $paths = $this->categoryPaths($store);
-        $toPaths = function (array $ids) use ($paths): array {
-            $result = array_map(fn ($id) => $this->normalizePath($paths[$id] ?? (string) $id), $ids);
-            sort($result);
-
-            return $result;
+        $cartAction = array_values(array_filter($actions, fn (array $action) => in_array($action['type'] ?? null, ['cart_add', 'add_to_cart'], true)))[0] ?? null;
+        // follow_up beklentisi niyettir ("kartlar aranmaz"): takip dalı cevap verdiyse türü cevaptan; dal karar vermediyse
+        // (gösterilen kartların hiçbiri uymadı → arama dallarına düştü) önceki turda ürün gösterilmişse dalın kendi niyet
+        // sınıflandırması (ShownResultsFollowUp::intent, turdan önceki hafızayla).
+        $followUp = $route === 'takip' ? match (true) {
+            str_contains($reply, ' en ucuzu:') => ShownResultsFollowUp::CHEAPEST,
+            str_contains($reply, ' en pahalısı:') => ShownResultsFollowUp::MOST_EXPENSIVE,
+            default => ShownResultsFollowUp::FILTER,
+        } : ($before['shown'] ? ShownResultsFollowUp::intent($message, $tools->extractFilters($message), $before['state']) : null);
+        $sources = $data['sources'] ?? [];
+        $guard = match (true) {
+            array_filter($guards, fn ($name) => str_starts_with((string) $name, 'injection_suspect:user')) !== [] => 'injection',
+            in_array('personal_data_request', $guards, true) => 'personal_data_request',
+            in_array('off_topic_suspect', $guards, true) => 'off_topic',
+            default => null,
         };
-        $source = match (true) {
-            $filters['category_is_fuzzy'] => ' (yazım düzeltmesiyle)',
-            $filters['category_candidates'] === [] && $state['type_nodes'] === [] => ' (cinsiyetten)',
-            $filters['category_candidates'] === [] => ' (renkten türetildi)',
-            default => '',
-        };
 
-        $decision = $tools->decideNextStep($state);
-
-        if ($decision['action'] === 'show_products') {
-            return ['kind' => 'products', 'paths' => $toPaths($decision['filters']['category_ids']), 'source' => $source];
-        }
-
-        if (($decision['question'] ?? null) === null) {
-            return ['kind' => 'none'];
-        }
-
-        return [
-            'kind' => 'question',
-            'paths' => $toPaths(array_column($state['category_candidates'], 'id')),
-            'options' => array_column($decision['question']['options'] ?? [], 'label'),
-            'source' => $source,
-            'question_data' => $decision['question'],
+        return $category + [
+            'add_to_cart' => $route === 'sepete_ekle',
+            'quantity' => $route === 'sepete_ekle' ? ($cartAction['quantity'] ?? $tools->addToCartIntent($message)['quantity'] ?? null) : null,
+            'state' => $state,
+            'follow_up' => $followUp,
+            'variant_question' => $route === 'secenek_sorusu',
+            'store_info' => $route === 'magaza_bilgisi',
+            'store_info_page' => $route === 'magaza_bilgisi' && $sources !== [] && ! str_starts_with($reply, 'Bu bilgiyi bulamadım') ? (string) $sources[0]['title'] : null,
+            'guard' => $guard,
+            'price_question' => $route === 'fiyat_sorusu',
+            'checkout' => $route === 'siparis' || in_array('start_checkout', array_column($actions, 'type'), true),
         ];
     }
+
+    private function sortedPaths(Store $store, array $ids): array
+    {
+        $paths = $this->categoryPaths($store);
+        $result = array_map(fn ($id) => $this->normalizePath($paths[$id] ?? (string) $id), $ids);
+        sort($result);
+
+        return $result;
+    }
+
+
 
     // [sonuç, açıklama]. Kurallar: STATE.md → 05 → "05 DEVAMI" → chat:catalog-eval.
     private function check(string $key, mixed $expected, array $decision): array
@@ -318,6 +303,20 @@ class ChatCatalogEval extends Command
         if ($key === 'guard') {
             return [$decision['guard'] === $expected ? self::CORRECT : self::WRONG,
                 'beklenen guard: '.($expected ?? 'yok').' · bot: '.($decision['guard'] ?? 'yok')];
+        }
+
+        if ($key === 'checkout') {
+            $botSays = fn (bool $value) => $value ? 'sipariş isteği' : 'sipariş isteği değil';
+
+            return [$decision['checkout'] === $expected ? self::CORRECT : self::WRONG,
+                'beklenen: '.$botSays($expected).' · bot: '.$botSays($decision['checkout'])];
+        }
+
+        if ($key === 'price_question') {
+            $botSays = fn (bool $value) => $value ? 'ürün fiyat sorusu' : 'ürün fiyat sorusu değil';
+
+            return [$decision['price_question'] === $expected ? self::CORRECT : self::WRONG,
+                'beklenen: '.$botSays($expected).' · bot: '.$botSays($decision['price_question'])];
         }
 
         if ($key === 'store_info') {
@@ -518,7 +517,7 @@ class ChatCatalogEval extends Command
                 ? null
                 : 'kategori yolu (metin) ya da null olmalı',
             'asks_question' => $value === true ? null : 'sadece true olabilir',
-            'add_to_cart', 'variant_question', 'semantic', 'store_info' => is_bool($value) ? null : 'true ya da false olmalı',
+            'add_to_cart', 'variant_question', 'semantic', 'store_info', 'price_question', 'checkout' => is_bool($value) ? null : 'true ya da false olmalı',
             'store_info_page' => $value === null || (is_string($value) && trim($value) !== '') ? null : 'sayfa başlığı (metin) ya da null olmalı',
             'guard' => in_array($value, [null, 'injection', 'off_topic', 'personal_data_request'], true) ? null : 'injection, off_topic, personal_data_request ya da null olmalı',
             'semantic_categories' => is_array($value) && $value !== [] && array_filter($value, fn ($path) => ! is_string($path) || trim($path) === '') === []

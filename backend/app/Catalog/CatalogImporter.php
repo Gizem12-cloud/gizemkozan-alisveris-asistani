@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 class CatalogImporter
 {
     /**
-     * @return array{categories: int, products: int, variants: int, skipped: list<string>, deactivated: int, deactivated_categories: int, requires_product_page: int, price_requires_login: int}
+     * @return array{categories: int, products: int, variants: int, skipped: list<string>, deactivated: int, deactivated_categories: int, requires_product_page: int, price_requires_login: int, not_for_sale: int, discounted: int}
      */
     public function import(Store $store, CatalogSnapshot $snapshot): array
     {
@@ -62,9 +62,23 @@ class CatalogImporter
                     $product->price_requires_login = false;
                 }
 
+                // G3: satışa kapalı — sayfa okunamadıysa (null) mevcut ürün önceki değeri korur, yeni ürün false.
+                if ($data->notForSale !== null) {
+                    $product->not_for_sale = $data->notForSale;
+                } elseif (! $product->exists) {
+                    $product->not_for_sale = false;
+                }
+
+                // G3: indirimli fiyat — sayfa okunamadıysa mevcut ürün önceki değeri korur, yeni ürün indirimsiz.
+                if ($data->discountKnown) {
+                    $product->discount_price = $data->discountPrice;
+                } elseif (! $product->exists) {
+                    $product->discount_price = null;
+                }
+
                 $product->save();
 
-                $variantCount += $this->importVariants($product, $data->variants);
+                $variantCount += $this->importVariants($product, $data->variants, $data->discountKnown);
             }
 
             $deactivated = $this->deactivateMissingProducts($store, $snapshot);
@@ -84,6 +98,15 @@ class CatalogImporter
                 'price_requires_login' => Product::where('store_id', $store->id)
                     ->where('is_active', true)
                     ->where('price_requires_login', true)
+                    ->count(),
+                'not_for_sale' => Product::where('store_id', $store->id)
+                    ->where('is_active', true)
+                    ->where('not_for_sale', true)
+                    ->count(),
+                'discounted' => Product::where('store_id', $store->id)
+                    ->where('is_active', true)
+                    ->where(fn ($query) => $query->whereNotNull('discount_price')
+                        ->orWhereHas('variants', fn ($variants) => $variants->whereNotNull('discount_price')))
                     ->count(),
             ];
         });
@@ -117,14 +140,16 @@ class CatalogImporter
     /**
      * @param  list<VariantData>  $variants
      */
-    private function importVariants(Product $product, array $variants): int
+    private function importVariants(Product $product, array $variants, bool $discountKnown = true): int
     {
         $seen = [];
 
         foreach ($variants as $data) {
+            // G3: indirim bilinmiyorsa (sayfa okunamadı) mevcut varyantın indirimi korunur, yeni varyant indirimsiz.
             $product->variants()->updateOrCreate(
                 ['external_id' => $data->externalId],
                 ['options' => $data->options, 'in_stock' => $data->inStock, 'price' => $data->price]
+                    + ($discountKnown ? ['discount_price' => $data->discountPrice] : [])
             );
             $seen[] = $data->externalId;
         }

@@ -21,8 +21,11 @@ export type FlowRef =
   | { type: 'checkout'; step?: CheckoutStep; done?: true; completed?: true; cartLocked?: boolean }
   // Sipariş sırasında araya serbest soru girdi: "Siparişe devam edelim mi?" (kilit kartla birlikte taşınır).
   | { type: 'resume'; step: CheckoutStep; done?: true; cartLocked?: boolean }
-  // "adreslerim" (2026-11-24): kayıtlı adresler kartı (Düzenle, yeni adres); done: kapatıldı.
-  | { type: 'addresses'; done?: true };
+  // "adreslerim" (2026-11-24): kayıtlı adresler kartı (Düzenle, yeni adres); done: kapatıldı. newForm (gün işi G6): kart
+  // yeni adres formu boş açık başlar ("Adres eklemek mi istiyorsun?" → Evet).
+  | { type: 'addresses'; done?: true; newForm?: true }
+  // G6: adres işaretli mesaj backend'e gitmedi — "Adres eklemek mi istiyorsun?" [Evet] [Hayır]; done: cevaplandı.
+  | { type: 'addressAsk'; done?: true };
 
 export function parseFlowRef(value: unknown): FlowRef | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
@@ -45,7 +48,9 @@ export function parseFlowRef(value: unknown): FlowRef | null {
     case 'resume':
       return isStep(v.step) ? { type: 'resume', step: v.step, ...done, ...cartLocked } : null;
     case 'addresses':
-      return { type: 'addresses', ...done };
+      return { type: 'addresses', ...done, ...(v.newForm === true ? { newForm: true as const } : {}) };
+    case 'addressAsk':
+      return { type: 'addressAsk', ...done };
     default:
       return null;
   }

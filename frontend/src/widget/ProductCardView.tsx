@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   canAddToCart,
+  cardPrice,
   changingOptions,
   displayPrice,
   initialSelection,
@@ -53,8 +54,10 @@ function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFo
   const externalId = product.external_id;
   // Gece işi 7c-2: fiyatı bayi girişine bağlı ürün sohbetten eklenmez — butonlar ve seçenekler yok, bağlantılar kalır.
   const priceRequiresLogin = product.price_requires_login === true;
-  const activeCart = cart !== null && externalId !== undefined && product.variants !== undefined && !priceRequiresLogin ? cart : null;
-  const price = activeCart ? displayPrice(product, selection) : { price: product.price, from: false };
+  // Gün işi G3: satışa kapalı ürün — fiyat, "Sepete ekle" ve seçenekler yok; bağlantılar kalır.
+  const notForSale = product.not_for_sale === true;
+  const activeCart = cart !== null && externalId !== undefined && product.variants !== undefined && !priceRequiresLogin && !notForSale ? cart : null;
+  const price = activeCart ? displayPrice(product, selection) : cardPrice(product);
   const quantity = requestedQuantity ?? 1;
 
   function handleSelect(name: string, value: string) {
@@ -142,11 +145,14 @@ function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFo
           {meta && <div className="tc-card-meta">{meta}</div>}
           {priceRequiresLogin ? (
             <div className="tc-card-price-note">Fiyatı görmek için bayi girişi gerekiyor</div>
+          ) : notForSale ? (
+            <div className="tc-card-price-note">Bu ürün şu an satışta değil</div>
           ) : (
-            // 7c-2: fiyatı 0 / boş kartta fiyat satırı yazılmaz ("0,00 TL" yok).
+            // 7c-2: fiyatı 0 / boş kartta fiyat satırı yazılmaz ("0,00 TL" yok). G3: indirimde liste fiyatı üstü çizili.
             price.price !== null &&
             Number(price.price) > 0 && (
               <div className="tc-card-price">
+                {price.list !== undefined && price.list !== null && <s className="tc-card-price-list">{formatPrice(price.list)}</s>}
                 {formatPrice(price.price)}
                 {price.from && <span className="tc-card-price-from">'den başlayan</span>}
               </div>
@@ -156,7 +162,7 @@ function ProductCardView({ product, cart, requestedQuantity, onCartChanged, onFo
         </div>
       </div>
 
-      {pageOnly && link && product.stock > 0 && (
+      {pageOnly && !notForSale && link && product.stock > 0 && (
         <div className="tc-cart">
           <a className="tc-page-link" href={link}>
             Ürün sayfasında seç

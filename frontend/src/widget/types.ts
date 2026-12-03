@@ -8,6 +8,8 @@ export type CardVariant = {
   in_stock: boolean;
   // Varyantın kendi fiyatı yoksa backend ürünün fiyatını yazar. null (gece işi 7c-2): fiyat gizli (bayi girişi) ya da 0.
   price: number | string | null;
+  // Gün işi G3: varyantın indirimli fiyatı (liste fiyatından düşükse); yoksa alan yok.
+  discount_price?: number | string | null;
 };
 
 export type ProductCard = {
@@ -20,6 +22,10 @@ export type ProductCard = {
   price: number | string | null;
   // 7c-2: fiyat bayi girişiyle görünüyor — kartta "Fiyatı görmek için bayi girişi gerekiyor", "Sepete ekle" ve seçenekler yok.
   price_requires_login?: boolean;
+  // Gün işi G3: indirimli fiyat (sitede misafire gösterilen; liste fiyatı `price`) — kartta liste fiyatı üstü çizili.
+  discount_price?: number | string | null;
+  // G3: satışa kapalı — kartta fiyat ve "Sepete ekle" yok, "Bu ürün şu an satışta değil".
+  not_for_sale?: boolean;
   stock: number;
   // Backend'den: false ise stok sadece var/yok demektir (mağaza katalogları, stok 1/0).
   // Bu alan olmadan kaydedilmiş eski oturum mesajlarında yok; o zaman da adet gösterilmez.

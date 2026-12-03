@@ -75,20 +75,22 @@ class ShownResultsFollowUp
         }
 
         // 7c-2: fiyatı olmayan kartlar (bayi girişi, 0 / boş) fiyat sıralamasına girmez.
-        $matching = array_values(array_filter($matching, fn (array $card) => ($card['price'] ?? null) !== null));
+        $matching = array_values(array_filter($matching, fn (array $card) => ChatTools::effectivePrice($card) !== null));
         if ($matching === []) {
             return null;
         }
 
-        usort($matching, fn (array $a, array $b) => $intent === self::CHEAPEST
-            ? (float) $a['price'] <=> (float) $b['price']
-            : (float) $b['price'] <=> (float) $a['price']);
+        // G2: eşit fiyatta ürün id'si artan.
+        // G3: geçerli fiyat (indirimli varsa o).
+        usort($matching, fn (array $a, array $b) => ($intent === self::CHEAPEST
+            ? (float) ChatTools::effectivePrice($a) <=> (float) ChatTools::effectivePrice($b)
+            : (float) ChatTools::effectivePrice($b) <=> (float) ChatTools::effectivePrice($a)) ?: $a['id'] <=> $b['id']);
         $pick = $matching[0];
         $word = $intent === self::CHEAPEST ? 'en ucuzu' : 'en pahalısı';
         $scope = $description === '' ? 'Gösterdiğim ürünlerin' : "Gösterdiğim ürünlerden {$description} olanların";
 
         return [
-            'reply' => "{$scope} {$word}: {$pick['name']} (".self::price($pick['price']).' TL).',
+            'reply' => "{$scope} {$word}: {$pick['name']} (".self::price(ChatTools::effectivePrice($pick)).' TL).',
             'products' => [$pick],
         ];
     }
@@ -239,6 +241,12 @@ class ShownResultsFollowUp
         }
 
         return implode(', ', $parts);
+    }
+
+    // G2: fiyat sorusunun cevabı da aynı biçimi kullanır ("699 TL", "899,90 TL").
+    public static function priceText(mixed $value): string
+    {
+        return self::price($value).' TL';
     }
 
     private static function price(mixed $value): string

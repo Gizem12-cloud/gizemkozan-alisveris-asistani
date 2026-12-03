@@ -18,9 +18,18 @@ final class PersonalDataMasker
     public const CARD = '[kart no gizlendi]';
     public const CODE = '[kod gizlendi]';
 
+    // Gün işi G6 (2026-12-01): işaretli adres ve widget'ın gönderdiği bilinen ad soyad yer tutucusu.
+    public const ADDRESS = '[adres bilgisi]';
+    public const NAME = '[ad]';
+
     // Gece işi H5 (2026-12-01): maskenin yer tutucuları. Konu tespiti / kapsama / bulma gibi kelimeye bakan kod adımları
     // bunları saymaz (withoutPlaceholders); mesajda kişisel veri yokken sonuç birebir aynı kalır.
-    public const PLACEHOLDERS = [self::EMAIL, self::PHONE, self::NATIONAL_ID, self::CARD, self::CODE];
+    public const PLACEHOLDERS = [self::EMAIL, self::PHONE, self::NATIONAL_ID, self::CARD, self::CODE, self::ADDRESS, self::NAME];
+
+    // G6 — adres işareti (widget personalData.ts ADDRESS_MARKER ile AYNI): mahalle / mah., sokak / sok. / sk., cadde / cad. /
+    // cd., bulvar / blv., apartman / apt (kelime olarak). "no:", "kat", "daire" ve 5 haneli posta kodu adresin parçasıdır ama
+    // tek başına işaret sayılmaz ("sipariş no: 123", "daire etek", "3 kat"). Tek başına il / ilçe adı maskelenmez.
+    private const ADDRESS_MARKER = '/(^|[^\p{L}\p{N}])(mahalle\p{L}*|mah\.|sokak\p{L}*|soka[gğ]\p{L}*|sok\.|sk\.|cadde\p{L}*|cad\.|cd\.|bulvar\p{L}*|blv\.|apartman\p{L}*|apt\b\.?)/iu';
 
     private const EMAIL_PATTERN = '/[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)*\.\p{L}{2,}/u';
 
@@ -48,6 +57,7 @@ final class PersonalDataMasker
         $masked = preg_replace(self::MOBILE_PATTERN, self::PHONE, $masked) ?? $masked;
         $masked = preg_replace(self::LANDLINE_PATTERN, self::PHONE, $masked) ?? $masked;
         $masked = preg_replace(self::KEYWORD_CODE_PATTERN, '$1'.self::CODE, $masked) ?? $masked;
+        $masked = self::maskAddress($masked);
 
         // Mesajın tamamı 4-8 haneli bir sayıysa (aralarında boşluk olabilir): doğrulama kodu sayılır.
         if (preg_match('/^\s*[\d\s\-]+\s*$/', $masked) === 1) {
@@ -58,6 +68,25 @@ final class PersonalDataMasker
         }
 
         return $masked;
+    }
+
+    public static function hasAddressMarker(string $text): bool
+    {
+        return preg_match(self::ADDRESS_MARKER, $text) === 1;
+    }
+
+    // İşaretli adres: işaretin geçtiği cümle parçası (! ? ; ve satır sonuyla ayrılan) bütünüyle "[adres bilgisi]" (kayıt, model,
+    // iz). Nokta ayraç değil ("Lale Sok. No: 5" kısaltmaları bölmesin). Widget'ın kaydı için aynı kural (personalData.ts).
+    public static function maskAddress(string $text): string
+    {
+        if (! self::hasAddressMarker($text)) {
+            return $text;
+        }
+        $parts = preg_split('/([!?;\n]+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text];
+
+        return implode('', array_map(fn (string $part) => self::hasAddressMarker($part)
+            ? (preg_replace('/^(\s*)[\s\S]*?(\s*)$/u', '${1}'.self::ADDRESS.'${2}', $part) ?? self::ADDRESS)
+            : $part, $parts));
     }
 
     public static function withoutPlaceholders(string $text): string

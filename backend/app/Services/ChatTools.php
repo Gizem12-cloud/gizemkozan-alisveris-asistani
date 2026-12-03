@@ -288,6 +288,11 @@ class ChatTools
             return ['action' => null, 'reply' => self::PRICE_REQUIRES_LOGIN_REPLY];
         }
 
+        // G3: satışa kapalı ürün sepete eklenmez.
+        if ($product->not_for_sale) {
+            return ['action' => null, 'reply' => self::NOT_FOR_SALE_REPLY];
+        }
+
         $quantity = filter_var($arguments['quantity'] ?? 1, FILTER_VALIDATE_INT);
         if ($quantity === false || $quantity < 1 || $quantity > self::MAX_ACTION_QUANTITY) {
             return ['action' => null, 'reply' => 'Sohbetten tek seferde 1 ile '.self::MAX_ACTION_QUANTITY.' adet arasında ekleyebilirim.'];
@@ -330,8 +335,10 @@ class ChatTools
             }
         }
 
+        // G2 (2026-12-01): kararlı sıra — kelime aramasında ilgililik puanı yok, ürün id'si artan (aynı soru hep aynı sıra).
         $products = $this->buildProductQuery($args)
             ->with($this->cardRelations())
+            ->orderBy('id')
             ->limit(10)
             ->get(self::CARD_COLUMNS)
             ->map(fn (Product $product) => $this->productCard($product));
@@ -401,7 +408,7 @@ class ChatTools
     // store_id: stockQuantityKnown() ve sepet alanları için; external_id: tarayıcıdaki sepet isteği için;
     // image_url, page_url, requires_product_page: mağaza kartının fotoğrafı ve ürün sayfası (06 Tur 5b).
     private const CARD_COLUMNS = ['id', 'store_id', 'external_id', 'category_id', 'name', 'brand', 'color', 'price', 'stock',
-        'image_url', 'page_url', 'requires_product_page', 'price_requires_login'];
+        'image_url', 'page_url', 'requires_product_page', 'price_requires_login', 'discount_price', 'not_for_sale'];
 
     // Kartın ilişkileri; varyantlar kayıt sırasıyla (değerlerin gösterim sırasını widget belirler).
     private function cardRelations(): array
@@ -423,12 +430,16 @@ class ChatTools
             'price' => self::cardPrice($product),
             'stock' => $product->stock,
             'stock_quantity_known' => $product->stockQuantityKnown(),
-        ] + $this->cartFields($product);
+        ] + (($discount = self::discountFor(self::cardPrice($product), $product->discount_price)) !== null ? ['discount_price' => $discount] : [])
+            + $this->cartFields($product);
     }
 
     // Gece işi 7c-2: mağaza ürününde fiyatı bayi girişine bağlıysa ya da 0 / boşsa kartta fiyat yok (null); "0,00 TL"
     // yazılmaz. Site kartı (store_id null) değişmez.
     public const PRICE_REQUIRES_LOGIN_REPLY = 'Bu ürünün fiyatı bayi girişiyle görünüyor; sohbetten sepete eklenemiyor.';
+
+    // Gün işi G3: satışa kapalı ürün (kartta fiyat ve "Sepete ekle" yok).
+    public const NOT_FOR_SALE_REPLY = 'Bu ürün şu an satışta değil; sepete eklenemiyor.';
 
     private static function cardPrice(Product $product): mixed
     {
@@ -436,7 +447,19 @@ class ChatTools
             return $product->price;
         }
 
-        return $product->price_requires_login || (float) $product->price <= 0 ? null : $product->price;
+        return $product->price_requires_login || $product->not_for_sale || (float) $product->price <= 0 ? null : $product->price;
+    }
+
+    // G3: geçerli indirimli fiyat — liste fiyatından düşükse; fiyatı gösterilmeyen üründe yok.
+    private static function discountFor(mixed $listPrice, mixed $discount): mixed
+    {
+        return $listPrice !== null && $discount !== null && (float) $discount > 0 && (float) $discount < (float) $listPrice - 0.005 ? $discount : null;
+    }
+
+    // G3: kartın geçerli fiyatı (indirimli varsa o) — fiyat süzgeci, "en ucuzu / en pahalısı", modele giden liste.
+    public static function effectivePrice(array $card): mixed
+    {
+        return $card['discount_price'] ?? $card['price'] ?? null;
     }
 
     // 06: mağaza ürününde tarayıcıdaki sepete ekleme için platformdaki kimlikler ve varyantlar (id = platformun
@@ -454,16 +477,19 @@ class ChatTools
 
         return [
             'external_id' => $product->external_id,
-            'variants' => $product->variants->map(fn (ProductVariant $variant) => [
-                'id' => $variant->external_id,
-                'options' => $variant->options,
-                'in_stock' => $variant->in_stock,
-                'price' => $product->price_requires_login ? null : ($variant->price ?? self::cardPrice($product)),
-            ])->values()->all(),
+            'variants' => $product->variants->map(function (ProductVariant $variant) use ($product) {
+                $price = $product->price_requires_login || $product->not_for_sale ? null : ($variant->price ?? self::cardPrice($product));
+                // G3: varyantın kendi indirimi; kendi fiyatı yoksa ürünün indirimi.
+                $discount = self::discountFor($price, $variant->discount_price ?? ($variant->price === null ? $product->discount_price : null));
+
+                return ['id' => $variant->external_id, 'options' => $variant->options, 'in_stock' => $variant->in_stock, 'price' => $price]
+                    + ($discount !== null ? ['discount_price' => $discount] : []);
+            })->values()->all(),
             'image_url' => $product->image_url,
             'url' => $product->page_url,
             'requires_product_page' => (bool) $product->requires_product_page,
-        ] + ($product->price_requires_login ? ['price_requires_login' => true] : []);
+        ] + ($product->price_requires_login ? ['price_requires_login' => true] : [])
+            + ($product->not_for_sale ? ['not_for_sale' => true] : []);
     }
 
     // 06 karar 2: renk (sohbetin state'inden) stokta olan bir varyantın seçenek değerine eşleşirse kart o değerle
@@ -524,7 +550,10 @@ class ChatTools
         $addVerb = array_filter($words, fn (string $word) => str_starts_with($word, 'ekle')
             && ! str_starts_with($word, 'eklen') && ! str_starts_with($word, 'ekledi') && ! str_starts_with($word, 'eklemis')) !== [];
         $putsInCart = $addVerb || ($hasCart && array_intersect($words, AddToCartWords::PUT_FORMS) !== []);
-        $orders = in_array('siparis', $words, true) && $this->anyStartsWith($words, ['ver']);
+        // G7b: "sipariş ver" isteği; "vermeden", "verdim", "veremiyorum", "vermedim" gibi biçimler istek değil (CheckoutIntent'in
+        // dışlamalarıyla aynı: -madan / -meden, geçmiş zaman, yapamama, olumsuz).
+        $orders = in_array('siparis', $words, true) && array_filter($words, fn (string $word) => str_starts_with($word, 'ver')
+            && preg_match('/^ver(?:meden|madan|d[iu]|m[iu]s|emiyor|amiyor|emed|amad|miyor|med[iu]|meyecek|mez)/u', $word) !== 1) !== [];
         $buys = array_intersect($words, AddToCartWords::BUY_FORMS) !== [];
 
         if (! $putsInCart && ! $orders && ! $buys) {
@@ -647,14 +676,15 @@ class ChatTools
                 return false;
             }
             $priced = ($filters['min_price'] ?? null) !== null || ($filters['max_price'] ?? null) !== null;
-            // 7c-2: fiyatı olmayan kart (bayi girişi, 0 / boş) fiyat süzgecine girmez.
-            if ($priced && ($card['price'] ?? null) === null) {
+            // 7c-2: fiyatı olmayan kart (bayi girişi, 0 / boş; G3: satışa kapalı) fiyat süzgecine girmez. G3: geçerli fiyat.
+            $price = self::effectivePrice($card);
+            if ($priced && $price === null) {
                 return false;
             }
-            if (($filters['min_price'] ?? null) !== null && (float) $card['price'] < (float) $filters['min_price']) {
+            if (($filters['min_price'] ?? null) !== null && (float) $price < (float) $filters['min_price']) {
                 return false;
             }
-            if (($filters['max_price'] ?? null) !== null && (float) $card['price'] > (float) $filters['max_price']) {
+            if (($filters['max_price'] ?? null) !== null && (float) $price > (float) $filters['max_price']) {
                 return false;
             }
 
@@ -956,17 +986,19 @@ class ChatTools
             }
         }
 
+        // G3: süzgeç geçerli fiyata bakar (indirimli fiyat liste fiyatından düşükse o).
+        $effective = 'CASE WHEN discount_price IS NOT NULL AND discount_price > 0 AND discount_price < price THEN discount_price ELSE price END';
         if (! empty($args['min_price'])) {
-            $query->where('price', '>=', $args['min_price']);
+            $query->whereRaw("{$effective} >= ?", [$args['min_price']]);
         }
 
         if (! empty($args['max_price'])) {
-            $query->where('price', '<=', $args['max_price']);
+            $query->whereRaw("{$effective} <= ?", [$args['max_price']]);
         }
 
-        // 7c-2: fiyat süzgecinde fiyatı gizli (bayi girişi) ve fiyatı 0 / boş mağaza ürünleri yer almaz.
+        // 7c-2: fiyat süzgecinde fiyatı gizli (bayi girişi) ve fiyatı 0 / boş mağaza ürünleri yer almaz; G3: satışa kapalılar da.
         if ((! empty($args['min_price']) || ! empty($args['max_price'])) && $this->storeId !== null) {
-            $query->where('price', '>', 0)->where('price_requires_login', false);
+            $query->where('price', '>', 0)->where('price_requires_login', false)->where('not_for_sale', false);
         }
 
         return $query;
@@ -1045,18 +1077,56 @@ public function matchCategory(string $message): ?string
     return $index->name(array_key_first($lengths));
 }
 
+// G1 (2026-12-01; SONRA K1): renk kelime İÇİNDE aranmaz — kategoriyle aynı kural: tam kelime + Türkçe ek atma
+// (TurkishText::stems: "siyahı" → siyah, "moru" → mor); çok kelimeli renk ardışık kelimeler. Tamlama denetimi: renk yalnız
+// iyelik / belirtme ekiyle (-ı/-i/-u/-ü, -sı…) bulunduysa ve hemen önünde ekisiz bir içerik kelimesi varsa ("el kremi",
+// "yüz kremi") kelime belirtisiz isim tamlamasının başıdır, renk değil; önünde ilgi eki ("montun siyahı"), dolgu / gösterici
+// ("bunlardan siyahı", "bu kremi") ya da hiçbir şey ("siyahı var mı") varsa renktir. Sıra kararlı: uzun ad önce, sonra ad.
 public function matchColor(string $message): ?string
 {
-    $normalizedMessage = $this->normalizeTurkish($message);
-    $colors = $this->products()->whereNotNull('color')->distinct()->pluck('color');
+    $words = TurkishText::words($message);
+    $wordStems = array_map(fn (string $word) => array_flip(TurkishText::stems($word)), $words);
+    $colors = $this->products()->whereNotNull('color')->distinct()->pluck('color')->all();
+    usort($colors, fn (string $a, string $b) => [mb_strlen($b), $a] <=> [mb_strlen($a), $b]);
 
     foreach ($colors as $color) {
-        if (str_contains($normalizedMessage, $this->normalizeTurkish($color))) {
-            return $color;
+        $colorWords = TurkishText::words($color);
+        $length = count($colorWords);
+        if ($length === 0) {
+            continue;
+        }
+
+        for ($start = 0; $start + $length <= count($words); $start++) {
+            foreach ($colorWords as $offset => $colorWord) {
+                if (! isset($wordStems[$start + $offset][$colorWord])) {
+                    continue 2;
+                }
+            }
+
+            $head = $words[$start + $length - 1];
+            if (! $this->isCompoundHead($words, $start, $head, $colorWords[$length - 1], $colorWords)) {
+                return $color;
+            }
         }
     }
 
     return null;
+}
+
+// matchColor'ın tamlama denetimi: renk kelimesi iyelik / belirtme ekli ve önündeki kelime ekisiz bir içerik kelimesi mi.
+private function isCompoundHead(array $words, int $start, string $head, string $colorWord, array $colorWords): bool
+{
+    if ($head === $colorWord || ! preg_match('/[iu]$/u', $head) || $start === 0) {
+        return false;
+    }
+
+    $previous = $words[$start - 1];
+    $colorVocabulary = collect($this->products()->whereNotNull('color')->distinct()->pluck('color'))
+        ->flatMap(fn (string $name) => TurkishText::words($name))->all();
+
+    return ! \App\Search\ProductNameQuery::isFillerWord($previous)
+        && ! preg_match('/(?:in|un)$/u', $previous)
+        && array_intersect(TurkishText::stems($previous), $colorVocabulary) === [];
 }
 
 public function matchCartIntent(string $message): bool

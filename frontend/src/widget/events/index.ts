@@ -50,6 +50,11 @@ export function trackWidgetEvent(event: EventInput): void {
   collector?.track(event);
 }
 
+// Gün işi G7b: kuyruktaki olaylar hemen (keepalive fetch / beacon) — sayfa yenilense de kaybolmasın.
+export function flushEventsNow(): void {
+  collector?.flushOnExit();
+}
+
 // Testler için.
 export function resetEventsForTest(): void {
   collector = null;

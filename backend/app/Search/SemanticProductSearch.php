@@ -37,7 +37,7 @@ class SemanticProductSearch
             FROM product_embeddings e
             JOIN products p ON p.id = e.product_id
             WHERE e.store_id = ? AND p.store_id = ? AND e.model = ? AND p.is_active = true AND p.stock > 0
-            ORDER BY e.embedding <=> ?::vector
+            ORDER BY e.embedding <=> ?::vector, e.product_id
             LIMIT ?
         SQL, [Vector::literal($vector), $store->id, $store->id, $this->embeddings->modelName(), Vector::literal($vector), $candidates]);
 

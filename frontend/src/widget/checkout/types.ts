@@ -12,6 +12,9 @@
 // widget'ın hafızasında kalır ve doğrudan mağazaya gider; bizim backend'e, modele, loglara, sessionStorage /
 // localStorage'a ve olay toplamaya gitmez.
 
+// G7b: sipariş olayı için satır (ürün ve varyantın platform kimliği, adet).
+export type OrderLine = { productId: string; variantId: string | null; quantity: number };
+
 export type SummaryLine = {
   title: string;
   variantName: string;
@@ -165,5 +168,7 @@ export interface CheckoutAdapter {
   // Sohbet içi son onay (capabilities.placeOrder): mağazanın sözleşme metinleri (okunamazsa null — o zaman son onay
   // ödeme sayfasında) ve siparişi oluşturma. placeOrder sadece müşteri kutuyu işaretleyip butona elle basınca çağrılır.
   agreements?(): Promise<Agreement[] | null>;
-  placeOrder?(input: { paymentId: string; optionId: string | null }): Promise<PlaceOrderResult>;
+  // lines (gün işi G7b): sipariş öncesi sepet satırları (Özet'te okunan; ödeme seçilince sepet kilitli) — platform
+  // sipariş olaylarını bunlarla gönderir. Mağazaya gitmez.
+  placeOrder?(input: { paymentId: string; optionId: string | null; lines?: OrderLine[] }): Promise<PlaceOrderResult>;
 }

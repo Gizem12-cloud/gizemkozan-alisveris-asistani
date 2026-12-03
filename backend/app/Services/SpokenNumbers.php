@@ -119,6 +119,32 @@ class SpokenNumbers
         return $result;
     }
 
+    // Gün işi G5: metindeki yazıyla sayıların değerleri (ayraçsız: "on dört" → "14", "iki buçuk" → "25" — StoreInfo'nun
+    // rakam listesiyle aynı biçim). Fiyat bağlamı aranmaz (mağaza bilgisi cevabının sayı denetimi için). Tek kelimelik "bir"
+    // (belirsizlik sözü: "bir hafta") ve tek başına "altı" (edat: "750 TL ve altı") sayı sayılmaz — toDigits'in "bir çanta"
+    // ve çıplak "altı" kuralıyla aynı belirsizlik.
+    /** @return list<string> */
+    public static function spokenValues(string $normalized): array
+    {
+        $words = preg_split('/\s+/u', trim($normalized), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $values = [];
+        for ($i = 0; $i < count($words);) {
+            $run = preg_match('/^\d+$/', $words[$i]) === 1 ? null : self::runAt($words, $i);
+            if ($run === null) {
+                $i++;
+
+                continue;
+            }
+            [$length, $parsed] = $run;
+            if ($length > 1 || ! in_array($parsed[0][0], ['bir', 'alti'], true)) {
+                $values[] = str_replace(['.', ','], '', self::format(self::value($parsed)));
+            }
+            $i += max(1, $length);
+        }
+
+        return array_values(array_unique($values));
+    }
+
     // Kelime fiyat ifadesinin parçası mı (kategori yazım düzeltmesi bu kelimeleri atlar)?
     public static function isNumberWord(string $normalizedWord): bool
     {

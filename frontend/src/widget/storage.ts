@@ -223,6 +223,9 @@ function parseCard(p: unknown): ProductCard[] {
   if (p.url === null || typeof p.url === 'string') card.url = p.url;
   if (typeof p.requires_product_page === 'boolean') card.requires_product_page = p.requires_product_page;
   if (p.price_requires_login === true) card.price_requires_login = true;
+  // G3: indirimli fiyat ve satışa kapalı.
+  if (typeof p.discount_price === 'number' || typeof p.discount_price === 'string') card.discount_price = p.discount_price;
+  if (p.not_for_sale === true) card.not_for_sale = true;
   // Öneri sebebi (karşılama): kısa metin.
   if (typeof p.reason === 'string' && p.reason.trim() !== '') card.reason = p.reason.trim().slice(0, 60);
 
@@ -246,6 +249,7 @@ function copyVariant(v: CardVariant): CardVariant {
     options: v.options.map(({ name, value }) => ({ name, value })),
     in_stock: v.in_stock,
     price: v.price,
+    ...(typeof v.discount_price === 'number' || typeof v.discount_price === 'string' ? { discount_price: v.discount_price } : {}),
   };
 }
 

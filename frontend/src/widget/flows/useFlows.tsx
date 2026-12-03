@@ -28,6 +28,10 @@ const GUEST_GREETING = `Merhaba! ${OPENING_QUESTION}`;
 const MEMBER_GREETING = `Merhaba! ${OPENING_QUESTION}`;
 const ADDRESSES_TEXT = 'Kayıtlı adreslerin aşağıda; düzenleyebilir ya da yeni adres ekleyebilirsin.';
 const ADDRESSES_LOGIN_TEXT = 'Adreslerini görmek için giriş yapmalısın.';
+// Gün işi G6: adres işaretli mesaj backend'e gönderilmez; widget sorar.
+export const ADDRESS_ASK_TEXT = 'Adres eklemek mi istiyorsun?';
+const ADDRESS_ADD_LOGIN_TEXT = 'Adres eklemek için giriş yapmalısın.';
+const ADDRESS_ASK_NO_TEXT = 'Tamam.';
 const LOGIN_TEXT = 'Giriş bilgilerini bu mesajın altındaki forma yaz; bu sırada sohbet kutusu kapalı.';
 const REGISTER_TEXT = 'Üyelik bilgilerini bu mesajın altındaki forma yaz; bu sırada sohbet kutusu kapalı.';
 const GUEST_TEXT = 'Tamam! Aradığın ürünü ya da merak ettiğini yazabilirsin.';
@@ -88,6 +92,8 @@ export type Flows = {
   // Gece işi S: sepet kilitli mi (açık sipariş akışında ödeme seçildi, kart Özet'te değil) ve [Özet'e dön].
   cartLocked: boolean;
   backToSummary: () => void;
+  // Gün işi G6: "Adres eklemek mi istiyorsun?" [Evet] [Hayır] (müşterinin mesajı backend'e gitmedi).
+  askAddress: () => void;
   reset: () => void;
 };
 
@@ -115,6 +121,26 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
 
   function updateFlow(id: string, patch: Partial<FlowRef>) {
     setMessages((prev) => prev.map((m) => (m.id === id && m.flow ? { ...m, flow: { ...m.flow, ...patch } as FlowRef } : m)));
+  }
+
+  function replaceFlow(id: string, flow: FlowRef) {
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, flow } : m)));
+  }
+
+  // G6: adres sorusunun cevabı. Evet: üyeye boş yeni adres formu (soru mesajı adres kartına döner), misafire giriş kartı.
+  // Hayır: "Tamam." — kayıtlı hiçbir bilgi değişmez.
+  function answerAddress(id: string, yes: boolean): CommandReply {
+    if (!yes || !account || !checkout) {
+      updateFlow(id, { done: true });
+      return { reply: ADDRESS_ASK_NO_TEXT };
+    }
+    if (!account.session().loggedIn) {
+      updateFlow(id, { done: true });
+      append({ role: 'assistant', content: `${ADDRESS_ADD_LOGIN_TEXT} ${LOGIN_TEXT}`, flow: { type: 'login' } });
+      return { reply: null, speech: `${ADDRESS_ADD_LOGIN_TEXT} Güvenliğin için giriş bilgilerini elle yaz.` };
+    }
+    replaceFlow(id, { type: 'addresses', newForm: true });
+    return { reply: null };
   }
 
   // Platform (hesap ve sepet adaptörü) karşılama ucundan; ulaşılamazsa oturumdaki son platform.
@@ -316,7 +342,34 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
             checkout={checkout}
             onClose={() => updateFlow(id, { done: true })}
             onFormOpen={setCheckoutFormOpen}
+            startNew={flow.newForm === true}
           />
+        );
+      case 'addressAsk':
+        if (flow.done || !isActive) return null;
+        return (
+          <div className="tc-flow-actions">
+            <button
+              type="button"
+              className="tc-flow-button"
+              onClick={() => {
+                const result = answerAddress(id, true);
+                if (result.reply) append({ role: 'assistant', content: result.reply });
+              }}
+            >
+              Evet
+            </button>
+            <button
+              type="button"
+              className="tc-flow-button tc-flow-button-secondary"
+              onClick={() => {
+                const result = answerAddress(id, false);
+                if (result.reply) append({ role: 'assistant', content: result.reply });
+              }}
+            >
+              Hayır
+            </button>
+          </div>
         );
       case 'resume':
         if (flow.done || !isActive) return null;
@@ -427,6 +480,9 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
       }
     },
     startCheckout: () => startCheckout(),
+    askAddress() {
+      append({ role: 'assistant', content: ADDRESS_ASK_TEXT, flow: { type: 'addressAsk' } });
+    },
     requireLogin(text) {
       if (!account) return;
       append({ role: 'assistant', content: `${text} ${LOGIN_TEXT}`, flow: { type: 'login' } });
@@ -465,6 +521,11 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
           updateFlow(id, { done: true });
           append({ role: 'assistant', content: GUEST_TEXT });
           return { reply: null, speech: GUEST_TEXT };
+        }
+
+        // G6: adres sorusuna yazılı / sesli cevap.
+        if (flow.type === 'addressAsk' && (parsed?.type === 'yes' || parsed?.type === 'no')) {
+          return answerAddress(id, parsed.type === 'yes');
         }
 
         if (flow.type === 'addresses' && (parsed?.type === 'cancel' || parsed?.type === 'back')) {

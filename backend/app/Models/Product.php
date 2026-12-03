@@ -13,12 +13,13 @@ class Product extends Model
     use BelongsToStore, HasFactory;
 
     // store_id boş = sitenin kataloğu.
-    protected $fillable = ['store_id', 'external_id', 'category_id', 'name', 'slug', 'description', 'price', 'stock', 'brand', 'is_active', 'image_url', 'color', 'features', 'page_url', 'requires_product_page', 'price_requires_login'];
+    protected $fillable = ['store_id', 'external_id', 'category_id', 'name', 'slug', 'description', 'price', 'stock', 'brand', 'is_active', 'image_url', 'color', 'features', 'page_url', 'requires_product_page', 'price_requires_login', 'discount_price', 'not_for_sale'];
 
     protected $casts = [
         'features' => 'array',
         'requires_product_page' => 'boolean',
         'price_requires_login' => 'boolean',
+        'not_for_sale' => 'boolean',
     ];
 
     public function category(): BelongsTo

@@ -649,3 +649,45 @@ Girdi: `Guardrails::mask` → kayıt / model / RAG / iz; `classifyInput` → gua
 `embeddingText(safeMessage)`; RAG adımı `StoreInfo` (etiketli parça bloğu, parça taraması, çıkış denetimi) → guard adları;
 model adımı ürün adlarını tarar. Tur sonunda guard adları bu turun izine (`chat_traces.guards`), iz yoksa 'guard' satırı.
 
+
+## 15. Gün işi (2026-12-01)
+
+### 15.1 Ad ve renk eşleşmesi (G1)
+Sepete ekleme / odak: mesaj → `ProductNameQuery::fromMessage` → `without(StoreInfo::topicWords)` (kargo, kapıda ödeme…)
+→ `ProductNameSearch::knownTokens` → gösterilen kartlarda `matches` / katalogda `find`. Parça eşleşmesi: yazıldığı hâliyle
+tam kelime ya da (≥ 4 harf) kelime başı; ekten arındırılmış kök tam kelime. Renk: `extractFilters` → `matchColor` (kelime
+kökü = renk kelimesi; isim tamlaması başı sayılmaz).
+
+### 15.2 Sıra ve fiyat sorusu (G2)
+IntentRouter: … → addToCart → **priceQuestion** (`ProductTalk::priceQuestionName` → `namedCards` (katalog) ya da odak →
+`priceReply`; model yok) → availability → … Kelime araması `ORDER BY id`; anlamsal aday sorgusu benzerlik + product_id.
+
+### 15.3 İndirimli fiyat ve satış durumu (G3)
+`catalog:sync` (T-Soft) → vitrin API (liste fiyatı) + ürün sayfası (tek GET): `productDiscount`, `variantDiscounts` /
+`variantDiscount`, `notForSale`, `priceRequiresLogin` → `CatalogImporter` (`discount_price`, `not_for_sale`; sayfa okunamazsa
+önceki değer). Kart: `price` (liste) + `discount_price` (geçerli) / `not_for_sale`; süzgeç, sıralama ve modele giden liste
+`effectivePrice`. Widget `displayPrice` / `cardPrice` → üstü çizili liste fiyatı.
+
+### 15.4 Mağaza bilgisi denetimi (G5)
+`store:docs-sync` → `HtmlText` (blok arası boşluk, başlık kazanan kök) → `Chunker`. Cevap: model → BULAMADIM / yer tutucu
+→ kişisel veri kalıbı → **kapsama (cevap, %60)** → sayılar (rakam + **yazıyla**) → kabul; değilse alıntı.
+
+### 15.5 Ad ve adres maskeleme (G6)
+Widget `handleSend`: yerel komut (B3 dahil) → adres işareti varsa backend'e gitmez, `flows.askAddress()` → Evet / Hayır
+(`addressAsk`) → aksi hâlde `maskKnownPersonalData` (bilinen ad soyad / adres parçaları) → `sendWidgetMessage`. Backend
+Girdi: `PersonalDataMasker::mask` (+ `maskAddress`) → kayıt / model / iz.
+
+### 15.6 Sepet ve sipariş senkronu (G7, G7b)
+Sepet adaptörü (T-Soft) başarılı değişiklik → `themeCart.syncThemeCart` (mini sepet, sayaç, sepet sayfası). Sohbetten sipariş:
+CheckoutCard (Özet satırları) → `tsoftPlaceOrder` → [CSRF → next-order/payment → next-order/approve → checkout →
+step/approve; başarısız adım konsola bir kez] → `trackChatOrder` → `flushEventsNow` → `syncThemeCart(0)`.
+
+### 15.7 Route ve eval (G8)
+IntentRouter: `RULES` sırasıyla adımlar → cevap veren adımın adı `chat_messages.route`. `chat:catalog-eval`: işlem aç → sohbet
+oluştur → (before + cümle) `MessagePipeline` (EvalChatModel) → cevap + route + hafıza + guard → beklenti → işlemi geri al.
+
+
+
+typsense çekilecek ürünler 
+mcp ürün araycağında typsense geçsin. vektörel arama aktif olmalı. 
+openaı livechat, web rtc 

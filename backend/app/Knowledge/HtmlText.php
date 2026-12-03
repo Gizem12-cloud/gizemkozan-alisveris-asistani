@@ -22,6 +22,12 @@ final class HtmlText
 
     private const MIN_BLOCK = 25;
 
+    // G5: metni okunurken arasına boşluk konan blok düzeyi öğeler ("İletişim Bilgileri<br>E-Posta" → "İletişim Bilgileri
+    // E-Posta"; "<div>A</div><div>B</div>" → "A B"). Satır içi öğeler (a, strong, span…) bitişik kalır.
+    private const BLOCK_LEVEL = ['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt', 'figcaption', 'figure',
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'li', 'main', 'ol', 'p', 'pre', 'section', 'table', 'tbody', 'td', 'tfoot', 'th',
+        'thead', 'tr', 'ul'];
+
     /** @return array{title: string, text: string} */
     public static function extract(string $html): array
     {
@@ -31,7 +37,8 @@ final class HtmlText
         libxml_clear_errors();
         $xpath = new DOMXPath($document);
 
-        $title = self::clean($xpath->query('//h1')->item(0)?->textContent ?? '');
+        $h1 = $xpath->query('//h1')->item(0);
+        $title = $h1 !== null ? self::clean(self::text($h1)) : '';
         if ($title === '') {
             $title = self::clean(preg_split('/\s[-|–]\s/u', $xpath->query('//title')->item(0)?->textContent ?? '')[0] ?? '');
         }
@@ -54,17 +61,17 @@ final class HtmlText
         $blocks = [];
         foreach ($xpath->query('.//'.implode(' | .//', self::BLOCKS), $scope) as $element) {
             /** @var DOMElement $element */
-            $text = self::clean($element->textContent);
+            $text = self::clean(self::text($element));
             if (mb_strlen($text) >= self::MIN_BLOCK && self::linkRatio($element, $text) < 0.5 && ! self::containsBlock($element)) {
                 $blocks[] = [$element, mb_strlen($text)];
             }
         }
 
         if ($blocks === []) {
-            return ['title' => $title, 'text' => self::clean($scope->textContent ?? '')];
+            return ['title' => $title, 'text' => self::clean(self::text($scope))];
         }
 
-        $root = self::contentRoot($blocks);
+        $root = self::sectionRoot(self::contentRoot($blocks), $scope);
 
         return ['title' => $title, 'text' => self::lines($root)];
     }
@@ -100,6 +107,49 @@ final class HtmlText
         return $nodes[$best];
     }
 
+    // G5: içerik kökü, yeni blok eklemeden başlık kazanan en üst ataya genişler — bölüm başlıkları (h1-h4) kökün dışında
+    // kalınca parçalara girmiyordu ("<section><h2>Cayma Hakkı</h2><div><p>…</p></div></section>"). Ata ancak kökle aynı
+    // sayıda blok öğesi (p, li, td, dd, blockquote; uzunluk fark etmez) taşıyorsa alınır: menü / alt bilgi kalıntısı girmez.
+    private static function sectionRoot(DOMNode $root, DOMNode $scope): DOMNode
+    {
+        $blocks = fn (DOMNode $node) => array_sum(array_map(fn (string $tag) => $node instanceof DOMElement ? $node->getElementsByTagName($tag)->length : 0, self::BLOCKS))
+            + ($node instanceof DOMElement && in_array(strtolower($node->tagName), self::BLOCKS, true) ? 1 : 0);
+        $count = $blocks($root);
+        $best = $root;
+        for ($node = $root->parentNode; $node instanceof DOMElement; $node = $node->parentNode) {
+            if ($blocks($node) !== $count) {
+                break;
+            }
+            $headings = 0;
+            foreach (['h1', 'h2', 'h3', 'h4'] as $tag) {
+                $headings += $node->getElementsByTagName($tag)->length;
+            }
+            if ($headings > 0) {
+                $best = $node;
+            }
+            if ($node->isSameNode($scope)) {
+                break;
+            }
+        }
+
+        return $best;
+    }
+
+    // Öğenin metni; blok düzeyi öğelerin arasına boşluk konur (satır içi öğeler bitişik).
+    private static function text(DOMNode $node): string
+    {
+        if ($node->nodeType === XML_TEXT_NODE || $node->nodeType === XML_CDATA_SECTION_NODE) {
+            return $node->textContent;
+        }
+        $text = '';
+        foreach ($node->childNodes as $child) {
+            $part = self::text($child);
+            $text .= $child instanceof DOMElement && in_array(strtolower($child->tagName), self::BLOCK_LEVEL, true) ? ' '.$part.' ' : $part;
+        }
+
+        return $text;
+    }
+
     // Kök altındaki bloklar ve başlıklar, belge sırasıyla, her biri bir satır.
     private static function lines(DOMNode $root): string
     {
@@ -111,7 +161,7 @@ final class HtmlText
             }
             $tag = strtolower($node->tagName);
             if (in_array($tag, self::HEADINGS, true) || (in_array($tag, self::BLOCKS, true) && ! self::containsBlock($node))) {
-                $text = self::clean($node->textContent);
+                $text = self::clean(self::text($node));
                 if ($text !== '' && ($lines === [] || end($lines) !== $text)) {
                     $lines[] = $text;
                 }
@@ -142,7 +192,7 @@ final class HtmlText
     {
         $linked = 0;
         foreach ($element->getElementsByTagName('a') as $link) {
-            $linked += mb_strlen(self::clean($link->textContent));
+            $linked += mb_strlen(self::clean(self::text($link)));
         }
 
         return $text === '' ? 1.0 : $linked / mb_strlen($text);

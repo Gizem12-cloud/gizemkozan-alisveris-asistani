@@ -8,7 +8,9 @@ import { CartAddLine, CartListView } from './CartViews';
 import { favoritesAdapterFor } from './favorites/adapters';
 import { FavoritesView } from './FavoritesView';
 import { BACK_TO_SUMMARY, CART_LOCKED_TEXT } from './flows/texts';
-import { checkoutAfter, ON_ORDER_PAGE_TEXT, useFlows } from './flows/useFlows';
+import { ADDRESS_ASK_TEXT, checkoutAfter, ON_ORDER_PAGE_TEXT, useFlows } from './flows/useFlows';
+import { accountAdapterFor } from './account/adapters';
+import { hasAddressMarker, MASK, maskKnownPersonalData, rememberKnownName } from './personalData';
 import { knownNames, runLocalCommand } from './localCommands';
 import { newMessageId } from './messageId';
 import { fetchHistoryConversation } from './history';
@@ -169,6 +171,22 @@ function WidgetChat({ config, initialSession }: Props) {
       return { message: answer ?? user, cart, speech };
     }
 
+    // Gün işi G6: adres işaretli mesaj (sipariş kartının adres formu dışında) backend'e gitmez; widget sorar. Oturum kaydına
+    // mesaj yerine "[adres bilgisi]".
+    if (hasAddressMarker(text)) {
+      const user: WidgetMessage = { id: newMessageId(), role: 'user', content: text, storeAs: MASK.address };
+      setMessages((prev) => [...prev, user]);
+      if (spoken === undefined) setInput('');
+      setShowHistory(false);
+      flows.askAddress();
+      if (dictated) voice.announce(ADDRESS_ASK_TEXT);
+      return { message: user, cart, speech: ADDRESS_ASK_TEXT };
+    }
+    // G6: widget'ın bildiği ad soyad ve kayıtlı adres parçaları gönderilecek mesajda "[ad]" / "[adres bilgisi]" (ekranda
+    // yazıldığı gibi kalır, oturum kaydına maskeli).
+    rememberKnownName(accountAdapterFor(platform)?.knownFullName?.());
+    const outgoing = maskKnownPersonalData(text);
+
     const mySession = sessionRef.current;
     const isStillActive = () => sessionRef.current === mySession;
     // Mesaj anındaki sayfa (404 sonrası yeniden gönderimde de aynısı) + müşterinin seçim yaptığı kart.
@@ -178,7 +196,7 @@ function WidgetChat({ config, initialSession }: Props) {
     // Gece işi S: gönderim anında sepet kilitliyse cevaptaki sepete ekleme çalıştırılmaz.
     const lockedBefore = flows.cartLocked;
 
-    setMessages((prev) => [...prev, { id: newMessageId(), role: 'user', content: text }]);
+    setMessages((prev) => [...prev, { id: newMessageId(), role: 'user', content: text, ...(outgoing !== text ? { storeAs: outgoing } : {}) }]);
     if (spoken === undefined) setInput('');
     setShowHistory(false);
     setPendingSession(mySession);
@@ -186,12 +204,12 @@ function WidgetChat({ config, initialSession }: Props) {
     try {
       let res: WidgetChatResponse;
       try {
-        res = await sendWidgetMessage(config, text, conversationId, context);
+        res = await sendWidgetMessage(config, outgoing, conversationId, context);
       } catch (err) {
         // Sohbet bu mağaza/ziyaretçide yok (silinmiş, ziyaretçi kimliği değişmiş): yeni sohbetle bir kez tekrar.
         if (!(err instanceof WidgetApiError && err.kind === 'not_found')) throw err;
         if (isStillActive()) setConversationId(null);
-        res = await sendWidgetMessage(config, text, null, context);
+        res = await sendWidgetMessage(config, outgoing, null, context);
       }
 
       if (isStillActive()) {

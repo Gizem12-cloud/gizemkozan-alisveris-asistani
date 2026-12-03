@@ -48,6 +48,9 @@ class RouterCharacterizationTest extends TestCase
         // 7a-2: sepete ekleme isteği RAG'ı atlar ("kapıda ödeme ile bunu sepete ekle" → sepete ekleme akışı).
         'rag-3' => '7a-2',
         'rag-gosterilmis-3' => '7a-2',
+        // G2: ürün fiyat sorusu kart + fiyatla cevaplanır, model çağrılmaz (eski yol modele / arama dallarına gider).
+        'gelistirme-139' => 'G2',
+        'gelistirme-140' => 'G2',
     ];
 
     // Yalnız chat_traces.guards farklı olabilir; geri kalan her şey birebir karşılaştırılır.
@@ -213,16 +216,15 @@ class RouterCharacterizationTest extends TestCase
     {
         $differences = [];
         foreach ($scenarios as $name => $scenario) {
-            // Eski yol kendisiyle karşılaştırılır. Arama sorgularında ORDER BY olmadığı için (bulgu, gece işi 7a-2) ürün
-            // sırası nadiren çalıştırmadan çalıştırmaya değişebiliyor: eski yol en çok 3 kez çalışır; yeni yolun sonucu
-            // gözlenen eski sonuçlardan biriyle birebir aynı olmalı.
+            // Eski yol kendisiyle karşılaştırılır. Gün işi G2 (2026-12-01): ürün listesi döndüren sorgular kararlı sırayla
+            // (ilgililik, eşitlikte ürün id'si) döndüğü için tolerans yok — eski yol iki çalıştırmada birebir aynı olmalı.
             $first = $this->runScenario($scenario, 'legacy');
             $observed = [$first];
-            $again = $this->runScenario($scenario, 'legacy');
-            if ($again !== $first) {
-                $observed[] = $again;
-                $observed[] = $this->runScenario($scenario, 'legacy');
+            if (($again = $this->runScenario($scenario, 'legacy')) !== $first) {
                 $this->unstable[] = $name;
+                $differences[$name.' (eski yol kendisiyle)'] = $this->firstDifference($first, $again);
+
+                continue;
             }
 
             $allowed = self::ALLOWED_DIFFERENCES[$name] ?? $scenario['allow'] ?? null;

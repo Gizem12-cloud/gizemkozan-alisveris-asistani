@@ -12,7 +12,7 @@ final class ProductNameQuery
 {
     // Sepete ekleme niyeti, adet, gösterici ve dolgu kelimeleri: ad parçası değil (normalize hâlleri).
     private const STOP_WORDS = [
-        'bu', 'su', 'o', 'bunu', 'sunu', 'onu', 'bundan', 'sundan', 'ondan', 'bunlardan', 'bunlar', 'sunlar',
+        'bu', 'su', 'o', 'bunu', 'sunu', 'onu', 'bunun', 'sunun', 'onun', 'bundan', 'sundan', 'ondan', 'bunlardan', 'bunlar', 'sunlar',
         'ama', 've', 'ile', 'veya', 'ya', 'da', 'de', 'ki', 'var', 'yok', 'mi', 'mu', 'misin', 'musun', 'miyim',
         'muyum', 'miyiz', 'ne', 'nasil', 'icin', 'lutfen', 'bana', 'benim', 'simdi', 'hemen', 'acaba', 'tamam',
         'evet', 'olsun', 'tane', 'adet', 'istiyorum', 'isterim', 'istiyoruz', 'istiyordum', 'isterdim', 'beden',
@@ -30,6 +30,9 @@ final class ProductNameQuery
         'si', 'su', 'ini', 'unu', 'ina', 'una', 'ine', 'une', 'inda', 'unda', 'inde', 'unde', 'indan', 'undan',
         'inden', 'unden', 'lik', 'luk',
     ];
+
+    // G1: kelime başı (ön ek) eşleşmesi için parçanın en kısa uzunluğu; daha kısa parça ve ekten arındırılmış kökler tam kelime.
+    public const MIN_PREFIX_LENGTH = 4;
 
     /**
      * @param  list<string>  $tokens  normalize edilmiş ad parçaları
@@ -93,6 +96,18 @@ final class ProductNameQuery
         return new self(array_values(array_filter($this->tokens, fn (string $token) => in_array($token, $tokens, true))));
     }
 
+    // Verilen kelimeler (normalize) atılmış yeni sorgu — G1 (b): mağaza bilgisi konu sözleri ("kapıda ödeme") ad parçası değil.
+    public function without(array $words): self
+    {
+        return new self(array_values(array_filter($this->tokens, fn (string $token) => ! in_array($token, $words, true))));
+    }
+
+    // Dolgu kelimesi mi (niyet, adet, gösterici, ayrı yazılmış ek…): renk eşleştirmesinin tamlama denetimi de kullanır.
+    public static function isFillerWord(string $word): bool
+    {
+        return self::isFiller($word);
+    }
+
     // Parçalar adda yan yana ve aynı sırada mı ("ürün 1" → "Örnek Ürün 1" evet, "Örnek Ürün 10 - Paket 1" hayır).
     // Birden fazla ürün matches() olduğunda en yakın adı seçmek için.
     public function matchesInOrder(string $name): bool
@@ -121,8 +136,9 @@ final class ProductNameQuery
         return false;
     }
 
-    // Her parça adda geçmeli: sayılar tam kelime ("7", "17"'yi tutmaz); harfli parçalar kendisi ya da Türkçe ekten
-    // arındırılmış kökü (TurkishText::stems: "gomlegi" → gomlek) bir kelimenin başında.
+    // Her parça adda geçmeli: sayılar tam kelime ("7", "17"'yi tutmaz). Harfli parça (G1, 2026-12-01): yazıldığı hâliyle
+    // tam kelime ya da — en az 4 harfliyse — bir kelimenin başı ("kapüşon" → Kapüşonlu); Türkçe ekten arındırılmış kökü
+    // (TurkishText::stems: "gomlegi" → gomlek, "botu" → bot) yalnız tam kelime ("kapıda" → "kap" Kapüşonlu'ya uymaz).
     public function matches(string $name): bool
     {
         if ($this->tokens === []) {
@@ -167,8 +183,12 @@ final class ProductNameQuery
                 continue;
             }
 
+            if ($word === $token || (mb_strlen($token) >= self::MIN_PREFIX_LENGTH && str_starts_with($word, $token))) {
+                return true;
+            }
+
             foreach (self::stemsOf($token) as $stem) {
-                if (str_starts_with($word, $stem)) {
+                if ($stem === $word) {
                     return true;
                 }
             }

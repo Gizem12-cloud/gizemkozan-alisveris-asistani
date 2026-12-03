@@ -38,6 +38,14 @@ trait SyncsCatalog
             $this->info("{$result['price_requires_login']} ürünün fiyatı bayi girişiyle görünüyor (kartta fiyat ve \"Sepete ekle\" yok).");
         }
 
+        // G3: satışa kapalı ve indirimli ürün sayısı (sayı beklenmedik şekilde 0'a düşerse platformun işareti değişmiş olabilir).
+        if (($result['not_for_sale'] ?? 0) > 0) {
+            $this->info("{$result['not_for_sale']} ürün satışa kapalı (kartta fiyat ve \"Sepete ekle\" yok).");
+        }
+        if (($result['discounted'] ?? 0) > 0) {
+            $this->info("{$result['discounted']} üründe indirimli fiyat var.");
+        }
+
         $unreadPages = count(array_filter($snapshot->products, fn ($product) => $product->requiresProductPage === null));
         if ($unreadPages > 0) {
             $this->warn("{$unreadPages} ürünün sayfası okunamadı; mevcut ürünler önceki değerini korudu, yeni ürünler \"Ürün sayfasında seç\" aldı.");

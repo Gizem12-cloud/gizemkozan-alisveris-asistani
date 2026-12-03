@@ -13,7 +13,30 @@ export const MASK = {
   nationalId: '[kimlik no gizlendi]',
   card: '[kart no gizlendi]',
   code: '[kod gizlendi]',
+  // Gün işi G6: işaretli adres (backend'le aynı kural) ve bilinen ad soyad / kayıtlı adres parçası.
+  address: '[adres bilgisi]',
+  name: '[ad]',
 } as const;
+
+// G6 — adres işareti (backend App\Guardrails\PersonalDataMasker::ADDRESS_MARKER ile AYNI): mahalle / mah., sokak / sok. /
+// sk., cadde / cad. / cd., bulvar / blv., apartman / apt (kelime olarak). "no:", "kat", "daire" ve 5 haneli posta kodu
+// adresin parçasıdır ama tek başına işaret sayılmaz ("sipariş no: 123", "daire etek", "3 kat").
+const ADDRESS_MARKER =
+  /(^|[^\p{L}\p{N}])(mahalle\p{L}*|mah\.|sokak\p{L}*|soka[gğ]\p{L}*|sok\.|sk\.|cadde\p{L}*|cad\.|cd\.|bulvar\p{L}*|blv\.|apartman\p{L}*|apt\b\.?)/iu;
+
+export function hasAddressMarker(text: string): boolean {
+  return ADDRESS_MARKER.test(text);
+}
+
+// İşaretli adres: işaretin geçtiği cümle parçası (! ? ; ve satır sonuyla ayrılan) bütünüyle "[adres bilgisi]" olur. Nokta
+// ayraç değil ("Lale Sok. No: 5" kısaltmaları bölmesin).
+export function maskAddress(text: string): string {
+  if (!hasAddressMarker(text)) return text;
+  return text
+    .split(/([!?;\n]+)/u)
+    .map((part) => (hasAddressMarker(part) ? part.replace(/^(\s*)[\s\S]*?(\s*)$/u, `$1${MASK.address}$2`) : part))
+    .join('');
+}
 
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
 const ELEVEN_DIGITS = /(^|\D)(\d{11})(?!\d)/g;
@@ -32,6 +55,7 @@ export function maskPersonalData(text: string): string {
   masked = masked.replace(MOBILE, (_, before: string) => before + MASK.phone);
   masked = masked.replace(LANDLINE, (_, before: string) => before + MASK.phone);
   masked = masked.replace(KEYWORD_CODE, (_, keyword: string) => keyword + MASK.code);
+  masked = maskAddress(masked);
 
   // Mesajın tamamı 4-8 haneli bir sayıysa (aralarında boşluk olabilir): doğrulama kodu sayılır.
   if (/^\s*[\d\s-]+\s*$/.test(masked)) {
@@ -70,4 +94,75 @@ function passesLuhn(digits: string): boolean {
   }
 
   return sum % 10 === 0;
+}
+
+// --- G6: widget'ın bildiği kişisel ifadeler (yalnız bu sayfanın belleğinde; depolamaya, backend'e, olaylara gitmez) ---
+// Üyenin adı soyadı (sayfadaki üye bilgisi) ve bu sayfada yüklenmiş kayıtlı adreslerin en az 2 kelimelik parçaları (virgül /
+// eğik çizgiyle ayrılan bölümler ve "… Sokak", "… Mahallesi" gibi sokak / mahalle adları). Tek kelime maskelenmez (il, ilçe
+// ya da tek başına ad gibi sözler ürün aramasını bozmasın).
+
+const knownNames = new Set<string>();
+const knownAddressParts = new Set<string>();
+
+const STREET_WORD = /^(mahalle\p{L}*|mah\.?|sokak\p{L}*|soka[gğ]\p{L}*|sok\.?|sk\.?|cadde\p{L}*|cad\.?|cd\.?|bulvar\p{L}*|blv\.?)$/iu;
+
+export function rememberKnownName(value: string | null | undefined): void {
+  const name = (value ?? '').replace(/\s+/g, ' ').trim();
+  if (name.split(' ').length >= 2) knownNames.add(name);
+}
+
+export function rememberKnownAddress(value: string | null | undefined): void {
+  const clean = (value ?? '').replace(/…$/u, '').replace(/\s+/g, ' ').trim();
+  for (const segment of clean.split(/[,;/\n]+/u).map((part) => part.trim().replace(/[.,:;-]+$/u, ''))) {
+    const words = segment.split(' ').filter(Boolean);
+    if (words.length >= 2) knownAddressParts.add(words.join(' '));
+    let start = 0;
+    words.forEach((word, index) => {
+      if (STREET_WORD.test(word)) {
+        if (index - start >= 1) knownAddressParts.add(words.slice(start, index + 1).join(' '));
+        start = index + 1;
+      }
+    });
+  }
+}
+
+export function forgetKnownPersonalData(): void {
+  knownNames.clear();
+  knownAddressParts.clear();
+}
+
+// Türkçe büyük / küçük harf ve şapka farkı gözetmeden, kelime sınırında; uzun ifade önce.
+export function maskKnownPersonalData(text: string): string {
+  const phrases = [
+    ...[...knownAddressParts].map((phrase) => ({ phrase, mask: MASK.address })),
+    ...[...knownNames].map((phrase) => ({ phrase, mask: MASK.name })),
+  ].sort((a, b) => b.phrase.length - a.phrase.length);
+  let result = text;
+  for (const { phrase, mask } of phrases) {
+    let folded = fold(result);
+    const target = fold(phrase);
+    let index = folded.indexOf(target);
+    while (index >= 0) {
+      const before = index === 0 ? '' : folded[index - 1];
+      const after = folded[index + target.length] ?? '';
+      if (!/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) {
+        result = result.slice(0, index) + mask + result.slice(index + target.length);
+        folded = fold(result);
+        index = folded.indexOf(target, index + mask.length);
+      } else {
+        index = folded.indexOf(target, index + 1);
+      }
+    }
+  }
+  return result;
+}
+
+// Harf sayısını korur (her harf tek harfe): indeksler özgün metinde de geçerli.
+function fold(text: string): string {
+  const map: Record<string, string> = { ı: 'i', ğ: 'g', ü: 'u', ş: 's', ö: 'o', ç: 'c', â: 'a', î: 'i', û: 'u' };
+  return [...text].map((char) => {
+    const lower = char === 'I' ? 'ı' : char === 'İ' ? 'i' : char.toLowerCase();
+    const single = lower.length === 1 ? lower : char;
+    return map[single] ?? single;
+  }).join('');
 }

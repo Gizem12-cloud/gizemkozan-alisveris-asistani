@@ -15,9 +15,10 @@ import type {
   SummaryRow,
 } from '../../checkout/types';
 import { formatPrice } from '../../format';
+import { rememberKnownAddress } from '../../personalData';
 import { endpointUrl, fieldOf, isCaptchaField, isRecord, pageLink, phoneDigits, readGlobal, statusTextOf, storeRequest } from './common';
 import { isTsoftOrderPage, rememberPaymentOption } from './paymentOption';
-import { IN_CHAT_PAYMENTS, tsoftAgreements, tsoftPlaceOrder } from './placeOrder';
+import { IN_CHAT_PAYMENTS, logOrderStepFailure, tsoftAgreements, tsoftPlaceOrder } from './placeOrder';
 
 // T-Soft sipariş hazırlığı. Uçlar ve alanlar temanın kendi JS'inden ve Gizem'in konsol çıktılarından (K1-K3, K5;
 // 2026-11-23): ödeme sayfası block/_order.js — setAddress, getCargoList, getPayment, setPayment, getSummary, saveAddress.
@@ -130,9 +131,21 @@ export function createTsoftCheckout(): CheckoutAdapter {
     },
 
     async setAddress(id) {
-      const response = await storeRequest('POST', endpointUrl('ADDRESS_SET', '/srv/service/order-v5/set-address/', `both/${encodeURIComponent(id)}`));
+      const bind = () => storeRequest('POST', endpointUrl('ADDRESS_SET', '/srv/service/order-v5/set-address/', `both/${encodeURIComponent(id)}`));
+      const bound = (body: unknown) => isRecord(body) && (body.status === true || Number(body.status) === 1);
       paymentTypes = null;
-      return stepResult(response, (body) => isRecord(body) && (body.status === true || Number(body.status) === 1));
+      let response = await bind();
+      // Demo kontrolü (2026-12-01): bağlama aralıklı başarısız oluyordu (çoğunlukla bir sipariş tamamlandıktan hemen sonra) ve
+      // kart kargo / ödeme adımlarını atlıyordu. Temanın ödeme sayfası adresi bağlamadan önce siparişin adres listesini okur
+      // (_order.js → getAddress: GET order-v5/get-address-list) — siparişin adres adımı sunucuda bununla hazırlanıyor. Bağlama
+      // başarısızsa aynı sıra uygulanıp bir kez daha denenir; yine olmazsa adım konsola bir kez yazılır.
+      if (!bound(response?.body) || (response?.httpStatus ?? 500) >= 400) {
+        await storeRequest('GET', endpointUrl('ADDRESS_GET_LIST', '/srv/service/order-v5/get-address-list/'));
+        // İkinci deneme hiç okunamazsa (ağ hatası) ilk cevabın mağaza mesajı korunur.
+        response = (await bind()) ?? response;
+        if (response === null || response.httpStatus >= 400 || !bound(response.body)) logOrderStepFailure('set-address', response);
+      }
+      return stepResult(response, bound);
     },
 
     async shippingOptions() {
@@ -507,6 +520,8 @@ export function parseAddress(raw: unknown, index: number, fallbackPhone: string 
   const detail = [text(raw.TOWN), text(raw.CITY)].filter((part): part is string => part !== null).join(' / ');
   const phone = displayPhone(text(raw.MOBILE_PHONE));
 
+  // G6: tam açık adres yalnız widget'ın belleğinde maskeleme için (butonda kısaltılmış satır).
+  rememberKnownAddress(text(raw.ADDRESS));
   return [{ id, title, detail, name: text(raw.FULLNAME), line: shortAddress(raw.ADDRESS), phone: phone ?? fallbackPhone }];
 }
 
