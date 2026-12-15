@@ -98,9 +98,12 @@ class IntentRouter
     // 2. Sohbetten sipariş akışı: "siparişi tamamla", "satın almak istiyorum" → start_checkout.
     private function checkoutIntent(RouterTurn $t): ?JsonResponse
     {
-        if (app(CheckoutIntent::class)->matches($t->message, $t->filters, $t->widget, $t->tools)) {
+        $intent = app(CheckoutIntent::class);
+        if ($intent->matches($t->message, $t->filters, $t->widget, $t->tools)) {
             // "bunu sepete ekle ve ödemeye geç": önce sepete ekleme dalı çalışır; doğrudan ekleme çıkarsa sipariş kartı ardından.
-            if (($t->tools->addToCartIntent($t->message)['explicit'] ?? false) === true) {
+            // H1: sepet doluyken hedefsiz "sipariş ver…" sepetin siparişidir — kart doğrudan.
+            if (($t->tools->addToCartIntent($t->message)['explicit'] ?? false) === true
+                && ! $intent->ordersFilledCart($t->message, $t->filters, $t->widget, $t->tools)) {
                 $t->widget->checkoutAfterCart = true;
             } else {
                 $t->widget->actions[] = ['type' => 'start_checkout'];

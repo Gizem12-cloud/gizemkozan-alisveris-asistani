@@ -16,7 +16,9 @@ import type {
 } from '../../checkout/types';
 import { formatPrice } from '../../format';
 import { rememberKnownAddress } from '../../personalData';
-import { endpointUrl, fieldOf, isCaptchaField, isRecord, pageLink, phoneDigits, readGlobal, statusTextOf, storeRequest } from './common';
+import { endpointUrl, fieldOf, isCaptchaField, isRecord, pageLink, phoneDigits, readGlobal, statusTextOf, storeRequest, type StoreResponse } from './common';
+import { noteTsoftStep, reportTsoftFailure } from './orderDiagnostics';
+import { asksPageRefresh, markOrderSessionStale, orderSessionTracker } from './orderSession';
 import { isTsoftOrderPage, rememberPaymentOption } from './paymentOption';
 import { IN_CHAT_PAYMENTS, logOrderStepFailure, tsoftAgreements, tsoftPlaceOrder } from './placeOrder';
 
@@ -102,12 +104,15 @@ const CHECKBOXES = ['is_company_active', 'nationality'];
 export function createTsoftCheckout(): CheckoutAdapter {
   // Seçilen kargonun ödeme yöntemleri (get-payment-types cevabı; kişisel veri yok). Sadece hafızada.
   let paymentTypes: unknown = null;
+  // H2: mağazanın sipariş süreci bayat mı / tazeleme (orderSession.ts).
+  const session = orderSessionTracker();
 
   return {
     capabilities: () => ({ setAddress: true, shipping: true, payment: true, addAddress: true, editAddress: true, placeOrder: true }),
 
     async summary() {
       const response = await storeRequest('GET', endpointUrl('CART_LOAD', '/srv/service/cart/load'));
+      track('cart/load', response, (body) => isRecord(body) && (Array.isArray(body.PRODUCTS) || body.statusCode === 'EOC0001'));
       return response === null ? null : parseSummary(response.body);
     },
 
@@ -118,11 +123,15 @@ export function createTsoftCheckout(): CheckoutAdapter {
         endpointUrl('CART_CAMPAIGN_SET', '/srv/service/cart/set-campaign-code/', trimmed === '' ? '' : encodeURIComponent(trimmed)),
         new FormData(),
       );
-      return couponNotice(response?.body, trimmed === '');
+      const notice = couponNotice(response?.body, trimmed === '');
+      // Sepetin tutarı değişti: mağazanın sipariş süreci bayat (orderSession.ts).
+      if (notice.status === 'ok') markOrderSessionStale();
+      return notice;
     },
 
     async addresses() {
       const response = await storeRequest('GET', endpointUrl('ADDRESS_GET_LIST_MEMBER', '/srv/service/address/get-list/member'));
+      track('address/get-list', response, (body) => isRecord(body) && Array.isArray(body.ADDRESSES));
       if (response === null || !isRecord(response.body) || !Array.isArray(response.body.ADDRESSES)) return null;
 
       const fallbackPhone = memberPhone();
@@ -133,28 +142,47 @@ export function createTsoftCheckout(): CheckoutAdapter {
     async setAddress(id) {
       const bind = () => storeRequest('POST', endpointUrl('ADDRESS_SET', '/srv/service/order-v5/set-address/', `both/${encodeURIComponent(id)}`));
       const bound = (body: unknown) => isRecord(body) && (body.status === true || Number(body.status) === 1);
+      const ok = (response: StoreResponse | null) => response !== null && response.httpStatus < 400 && bound(response.body);
       paymentTypes = null;
+      // H2 (2026-12-15): widget bu sayfada sepeti değiştirdiyse ya da sipariş tamamlandıysa mağazanın sipariş süreci
+      // bayat — temanın yaptığı gibi önce ödeme sayfası açılır (orderSession.ts), sonra bağlanır.
+      if (session.stale()) await session.refresh();
       let response = await bind();
-      // Demo kontrolü (2026-12-01): bağlama aralıklı başarısız oluyordu (çoğunlukla bir sipariş tamamlandıktan hemen sonra) ve
-      // kart kargo / ödeme adımlarını atlıyordu. Temanın ödeme sayfası adresi bağlamadan önce siparişin adres listesini okur
-      // (_order.js → getAddress: GET order-v5/get-address-list) — siparişin adres adımı sunucuda bununla hazırlanıyor. Bağlama
-      // başarısızsa aynı sıra uygulanıp bir kez daha denenir; yine olmazsa adım konsola bir kez yazılır.
-      if (!bound(response?.body) || (response?.httpStatus ?? 500) >= 400) {
-        await storeRequest('GET', endpointUrl('ADDRESS_GET_LIST', '/srv/service/order-v5/get-address-list/'));
-        // İkinci deneme hiç okunamazsa (ağ hatası) ilk cevabın mağaza mesajı korunur.
-        response = (await bind()) ?? response;
-        if (response === null || response.httpStatus >= 400 || !bound(response.body)) logOrderStepFailure('set-address', response);
+      if (!ok(response)) {
+        // İkinci deneme hiç okunamazsa (ağ hatası) önceki cevabın mağaza mesajı korunur.
+        if (asksPageRefresh(response)) {
+          // H2: mağaza "sayfayı yenileyin" dedi — bir kez tazelenip yeniden denenir.
+          await session.refresh();
+          response = (await bind()) ?? response;
+        } else {
+          // Demo kontrolü (2026-12-01): bağlama aralıklı başarısız oluyordu. Temanın ödeme sayfası adresi bağlamadan önce
+          // siparişin adres listesini okur (_order.js → getAddress: GET order-v5/get-address-list); aynı sıra uygulanıp
+          // bir kez daha denenir. Bu deneme "sayfayı yenileyin" derse bir kez tazelenip yeniden denenir.
+          await storeRequest('GET', endpointUrl('ADDRESS_GET_LIST', '/srv/service/order-v5/get-address-list/'));
+          response = (await bind()) ?? response;
+          if (!ok(response) && asksPageRefresh(response)) {
+            await session.refresh();
+            response = (await bind()) ?? response;
+          }
+        }
+        if (!ok(response)) logOrderStepFailure('set-address', response);
       }
-      return stepResult(response, bound);
+      if (ok(response)) noteTsoftStep('set-address');
+      const result = stepResult(response, bound);
+      // Tazelemeye rağmen mağaza yine sayfanın yenilenmesini istiyor: kart sessizce ilerlemez; mağazanın mesajı ve
+      // "ödeme sayfasında devam et" seçeneği (CheckoutCard).
+      return !result.ok && asksPageRefresh(response) ? { ...result, siteOnly: true } : result;
     },
 
     async shippingOptions() {
       const response = await storeRequest('GET', endpointUrl('ORDER_GET_CARGO_LIST', '/srv/service/order-v5/get-cargo-companies/'));
+      track('get-cargo-companies', response, (body) => isRecord(body) && Array.isArray(body.CARGO_COMPANY_LIST));
       return response === null ? null : parseCargoList(response.body);
     },
 
     async setShipping(id) {
       const response = await storeRequest('GET', endpointUrl('ORDER_GET_PAYMENT_TYPE', '/srv/service/order-v5/get-payment-types/', encodeURIComponent(id)));
+      track('get-payment-types', response, (body) => isRecord(body) && Array.isArray(body.PAYMENT_LIST));
       if (response === null || response.httpStatus >= 400 || !isRecord(response.body) || !Array.isArray(response.body.PAYMENT_LIST)) {
         return { ok: false, message: STEP_FAILED };
       }
@@ -171,6 +199,7 @@ export function createTsoftCheckout(): CheckoutAdapter {
       const response = await storeRequest('GET', endpointUrl('ORDER_SET_PAYMENT_TYPE', '/srv/service/order-v5/setPaymentTitleFromTab/', encodeURIComponent(id)));
       // Tema cevaba bakmıyor; HTTP hatası ya da açık bir status 0 başarısızlık.
       const result = stepResult(response, (body) => !(isRecord(body) && 'status' in body && Number(body.status) === 0));
+      track('setPaymentTitleFromTab', response, () => result.ok);
       // Alt seçenek (ör. kapıda nakit / kart) ödeme sayfasına taşınır; seçilmediyse eski taşıma silinir.
       rememberPaymentOption(result.ok && optionId ? { payment: id, option: optionId } : null);
       return result;
@@ -178,6 +207,7 @@ export function createTsoftCheckout(): CheckoutAdapter {
 
     async orderSummary() {
       const response = await storeRequest('GET', endpointUrl('ORDER_GET_SUMMARY', '/srv/service/order-v5/get-summary/'));
+      track('get-summary', response, (body) => isRecord(body) && !(body.status !== undefined && Number(body.status) === 0));
       return response === null ? null : parseOrderSummary(response.body);
     },
 
@@ -220,6 +250,8 @@ export function createTsoftCheckout(): CheckoutAdapter {
 
     async saveAddress(values, id) {
       const response = await storeRequest('POST', endpointUrl('ADDRESS_SAVE', '/srv/service/address/save/', id ? encodeURIComponent(id) : ''), addressForm(values));
+      // Alan hataları (formda gösterilir) adım hatası sayılmaz; yalnız ağ / HTTP hatası.
+      track('address/save', response, () => true);
       return saveResult(response);
     },
 
@@ -258,6 +290,13 @@ export function parseAddressValues(body: unknown): AddressValues | null {
   }
 
   return Object.keys(values).some((name) => !['country_code', ...CHECKBOXES].includes(name)) ? values : null;
+}
+
+// Sipariş adımının teşhis kaydı (orderDiagnostics): başarılıysa "önceki adım" olarak not edilir, değilse konsola (sayfa
+// başına bir kez) tek satır.
+function track(step: string, response: StoreResponse | null, ok: (body: unknown) => boolean): void {
+  if (response !== null && response.httpStatus < 400 && ok(response.body)) noteTsoftStep(step);
+  else reportTsoftFailure(step, response);
 }
 
 function stepResult(response: Awaited<ReturnType<typeof storeRequest>>, ok: (body: unknown) => boolean): StepResult {

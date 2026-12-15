@@ -25,7 +25,7 @@ class ChatCatalogEval extends Command
 {
     protected $signature = 'chat:catalog-eval
         {store : Mağazanın ID\'si}
-        {file : Cümle dosyasının yolu (JSON listesi; her kayıtta message, isteğe bağlı before ve expect: category, asks_question, add_to_cart, quantity, max_price, min_price, color, follow_up, variant_question, semantic, semantic_categories, store_info, store_info_page, guard, price_question, checkout)}
+        {file : Cümle dosyasının yolu (JSON listesi; her kayıtta message, isteğe bağlı before, isteğe bağlı context (yalnız cart.count — tarayıcının sepet adedi) ve expect: category, asks_question, add_to_cart, quantity, max_price, min_price, color, follow_up, variant_question, semantic, semantic_categories, store_info, store_info_page, guard, price_question, checkout)}
         {--sadece-skor : Cümleleri ve beklentileri yazmaz, sadece sayıları (adı "sinav" ile başlayan dosyada zorunlu)}';
 
     protected $description = 'Cümle dosyasını mağazanın kataloğunda botun ilk mesaj kararıyla ölçer (kod katmanı; sohbet modeli çağrılmaz — anlamsal aramada sadece sorgu vektörü için gömme modeli): doğru / YANLIŞ / ertelendi';
@@ -105,7 +105,8 @@ class ChatCatalogEval extends Command
             }
 
             $before = ($case['before'] ?? []) === [] ? '' : ' (önce: "'.implode('", "', $case['before']).'")';
-            $results[] = ['label' => ($index + 1).'. "'.$case['message'].'"'.$before, 'outcome' => $outcome, 'notes' => $notes];
+            $cart = isset($case['context']['cart']['count']) ? ' [sepet: '.$case['context']['cart']['count'].']' : '';
+            $results[] = ['label' => ($index + 1).'. "'.$case['message'].'"'.$before.$cart, 'outcome' => $outcome, 'notes' => $notes];
         }
 
         if (! $scoreOnly) {
@@ -172,7 +173,8 @@ class ChatCatalogEval extends Command
                 $before = ['shown' => $shown, 'state' => array_merge($tools->emptyState(), $conversation->fresh()->context ?? [])];
                 $floor = (int) ChatMessage::acrossStores()->where('conversation_id', $conversation->id)->max('id');
                 $traceFloor = (int) ChatTrace::acrossStores()->where('conversation_id', $conversation->id)->max('id');
-                $data = app(MessagePipeline::class)->handle($conversation->fresh(), $message, $gateway, $tools->forStore($store), new WidgetTurn($store))->getData(true);
+                // H1 (2026-12-15): kaydın context'i (yalnız sepet adedi) widget'ın sayfa bağlamı gibi her mesaja verilir.
+                $data = app(MessagePipeline::class)->handle($conversation->fresh(), $message, $gateway, $tools->forStore($store), new WidgetTurn($store, $case['context'] ?? []))->getData(true);
                 $route = ChatMessage::acrossStores()->where('conversation_id', $conversation->id)->where('id', '>', $floor)
                     ->where('role', 'assistant')->orderByDesc('id')->value('route');
                 $guards = ChatTrace::acrossStores()->where('conversation_id', $conversation->id)->where('id', '>', $traceFloor)
@@ -476,6 +478,16 @@ class ChatCatalogEval extends Command
         if (! is_array($before) || ! array_is_list($before) || count($before) > self::MAX_BEFORE
             || array_filter($before, fn ($m) => ! is_string($m) || trim($m) === '') !== []) {
             return 'before en fazla '.self::MAX_BEFORE.' boş olmayan metinden oluşan bir liste olmalı';
+        }
+
+        // H1 (2026-12-15): isteğe bağlı sayfa bağlamı — yalnız {"cart": {"count": n}} (widget'ın gönderdiği sepet adedi).
+        if (array_key_exists('context', $case)) {
+            $context = $case['context'];
+            if (! is_array($context) || array_keys($context) !== ['cart'] || ! is_array($context['cart'])
+                || array_keys($context['cart']) !== ['count'] || ! is_int($context['cart']['count'])
+                || $context['cart']['count'] < 0 || $context['cart']['count'] > 1000) {
+                return 'context yalnız {"cart": {"count": 0-1000 arası tam sayı}} olabilir';
+            }
         }
 
         $expect = $case['expect'] ?? null;

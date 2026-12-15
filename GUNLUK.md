@@ -1407,3 +1407,29 @@ Site asistandan tamamen ayrıldı (ayrı klasör, Docker projesi, veritabanı), 
 
 ### SON
 - KARARLAR ("Repo ayırma — aşama 2" + aşama 1 / mimari 13.1 notları), MIMARI (16. bölüm, yalnız ekleme; dosya önce HEAD hâline döndürüldü — VS Code biçimlendirmesi), README ("Site ile aynı anda çalıştırma"), CLAUDE.md (site cümlesi), SONRA, STATE.
+
+## Sipariş akışı hataları — H3, H2, teşhis kaydı, H1 (2026-12-15)
+
+Gizem'in demo mağaza kanıtlarıyla üç hata; sıra S0 → H3 → H2 (teşhis dahil) → H1 → SON, geri alınan aşama yok. Anlık görüntüler `~/desktop/projeler/siparis-yedek/asama-<ad>/` (0, H3, H2, H1), ölçüm çıktıları aynı klasörde (`taban.txt`, `olc-H3.txt`, `olc-H2.txt`, `olc-H1.txt`). Tema JS'i yalnız GET ile okundu (`block/_order.js`, `common.js`, `endpoint.js`, `block/cart.js`, sayfa HTML'leri); mağazaya POST / sepet / sipariş isteği atılmadı. Kararlar KARARLAR.md → "Sipariş akışı hataları (2026-12-15)".
+
+### S0 / TABAN
+- Git temiz (f700c8d), " 2" kopyası yok. PHPUnit 642/642 (7553) intent ve legacy, Vitest 533, tsc / lint temiz, geliştirme YANLIŞ 2 · 140/145 · 3 (28 "sen bot musun", 37 "ışıklı spor ayakkabı 29 numara erkek var mı"), sınav YANLIŞ 1 · 29/34 · 4, hız 3,25.
+
+### H3 — başarı sayfası
+- `paymentOption.ts`: `isTsoftOrderSuccessPage()` (`#currentPage=approve`, `#orderState=completed`, `PAGE_TYPE='approve'`, `#/approve`, `<sipariş yolu>/approve`); `isTsoftOrderPage` başarı sayfasında yanlış.
+- Test `frontend/tests/widget/h3OrderSuccessPage.test.tsx` (5; eski kodda 4'ü kırmızı). Vitest 538, build 412,62 kB.
+
+### H2 + teşhis kaydı
+- Yeni `platforms/tsoft/orderSession.ts` (bayatlık sayacı, `asksPageRefresh`, `refreshOrderSession`: GET /order → get-summary → get-address-list), `checkout/orderDiagnostics.ts` + `platforms/tsoft/orderDiagnostics.ts` (tek satır, sayfa başına bir kez, maskeli).
+- `checkout.ts` setAddress: bayatsa önce tazele; yenileme cevabında tazele + yeniden dene; olmazsa `siteOnly`. `cart.ts` başarılı değişiklikte, `placeOrder.ts` checkout başarısında, indirim kodunda bayat işareti. `CheckoutCard.tsx` adres adımında mağaza mesajı + [Ödeme sayfasında devam et]; metin `texts.ts` → `siteFallbackText` (react-refresh lint'i için). `useFlows.orderOrdinal`.
+- İlk denemede `tsoftCheckout.test.ts` "adres siparişe bağlanır" kırmızı oldu (modül düzeyindeki bayrak önceki testten sızdı) → sayaç + adaptör başına görülen değer; beklenti değişmedi.
+- Test `frontend/tests/widget/h2OrderSessionRefresh.test.tsx` (10). Vitest 548, build 416,22 kB.
+
+### H1 — dolu sepette "sipariş ver"
+- `CheckoutIntent::ordersFilledCart` + `ORDER_ACTION_SUFFIX`'e `y?[ae]y[iu]m`; `IntentRouter::checkoutIntent` ve legacy `ChatController` aynı koşul. `chat:catalog-eval` isteğe bağlı `context` (`{"cart":{"count":n}}`).
+- Geliştirme seti 145 → 152 (4 dolu sepet → kart, 1 boş sepet → kart yok, 2 dışlama). Değişen test beklentisi yok.
+- Test `backend/tests/Feature/CheckoutFilledCartTest.php` (10).
+
+### SON
+- PHPUnit 652/652 (7617) intent ve legacy, Vitest 548/548, tsc / lint temiz, geliştirme YANLIŞ 2 · 147/152 · 3 (yeni 7 cümle doğru), sınav YANLIŞ 1 · 29/34 · 4, hız 3,14.
+- Widget build 416,22 kB (gzip 125,13 kB); `/api/widget/widget.js` 200 yerel ve ngrok (aynı ETag, yeni teşhis satırı içinde). Elle kontrol Gizem'de.

@@ -17,3 +17,12 @@ export function greetingText(salute: string, firstName: string | null): string {
 // Gece işi S (Gizem, 2026-12-01): ödeme yöntemi seçildikten sonra akış açıkken sepet widget'tan değiştirilemez.
 export const CART_LOCKED_TEXT = "Ödeme yöntemini seçtin; sepeti değiştirmek için Özet'e dön.";
 export const BACK_TO_SUMMARY = "Özet'e dön";
+
+// H2 (2026-12-15): adres mağazanın siparişine tazelemeye rağmen bağlanamadı — mağazanın kendi mesajı ve ödeme sayfası.
+export function siteFallbackText(storeMessage: string, hasOrderPage: boolean): string {
+  const quoted = storeMessage.trim() === '' ? '' : ` Mağazanın cevabı: „${storeMessage.trim()}”`;
+  const next = hasOrderPage
+    ? 'Adresini, kargonu ve ödemeni ödeme sayfasında seçerek devam edebilirsin.'
+    : 'Siparişe sepet sayfasından devam edebilirsin.';
+  return `Adresin siparişe buradan bağlanamadı.${quoted} ${next}`;
+}

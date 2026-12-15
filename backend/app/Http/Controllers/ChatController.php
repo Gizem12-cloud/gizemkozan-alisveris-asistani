@@ -133,7 +133,9 @@ if (($answer = (new ProductTalk($tools))->pending($conversation, $message, $widg
 // hazırlığını başlatır (CheckoutIntent). "sepeti onayla" sepet sorusundan önce yakalanır.
 if (app(CheckoutIntent::class)->matches($message, $filters, $widget, $tools)) {
     // "bunu sepete ekle ve ödemeye geç": önce sepete ekleme dalı çalışır; doğrudan ekleme çıkarsa sipariş kartı ardından.
-    if (($tools->addToCartIntent($message)['explicit'] ?? false) === true) {
+    // H1 (2026-12-15): sepet doluyken hedefsiz "sipariş ver…" sepetin siparişidir — kart doğrudan (IntentRouter ile aynı).
+    if (($tools->addToCartIntent($message)['explicit'] ?? false) === true
+        && ! app(CheckoutIntent::class)->ordersFilledCart($message, $filters, $widget, $tools)) {
         $widget->checkoutAfterCart = true;
     } else {
         $widget->actions[] = ['type' => 'start_checkout'];

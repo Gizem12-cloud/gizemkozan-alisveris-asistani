@@ -15,8 +15,10 @@ import type {
   SaveAddressResult,
   SummaryRow,
 } from '../checkout/types';
+import { setOrderOrdinal } from '../checkout/orderDiagnostics';
 import { formatPrice } from '../format';
 import { AddressFormCard } from './AddressFormCard';
+import { siteFallbackText } from './texts';
 import { maskPhone, nextStep, previousStep, resumeStep } from './checkoutSteps';
 import { navigation } from './navigation';
 import { CHECKOUT_STEPS, type CheckoutStep } from './types';
@@ -37,6 +39,7 @@ import { CHECKOUT_STEPS, type CheckoutStep } from './types';
 const stopKeys = (e: KeyboardEvent) => e.stopPropagation();
 
 export const CANCEL_QUESTION = 'Sipariş hazırlığını bırakmak istediğine emin misin?';
+
 
 // Kartın yazılı / sesli komutları (2026-11-23 gece): her butonun karşılığı. handle: komutu uygular; null = bu kartın
 // komutu değil (metin backend'e gider). reply: sohbete yazılacak kısa onay (null: kart kendi mesajını ekledi), speech:
@@ -99,6 +102,8 @@ type Props = {
   // oturumdan gelen değer (yenileme); onCartLock: değişince (useFlows FlowRef'e yazar).
   cartLocked?: boolean;
   onCartLock?: (locked: boolean) => void;
+  // 2026-12-15: bu sohbette kaçıncı sipariş hazırlığı (tamamlanmış kartlar + 1) — yalnız teşhis kaydı için.
+  orderOrdinal?: number;
 };
 
 // Adres formu: yeni adres ya da kayıtlı adresi düzenleme.
@@ -122,6 +127,7 @@ export function CheckoutCard({
   onEmptied,
   cartLocked = false,
   onCartLock,
+  orderOrdinal = 1,
 }: Props) {
   const capabilities = checkout.capabilities();
   // Seçimler hafızada tutulmadığı için oturumdan geri gelen kart adres sonrası adımlardan başlamaz.
@@ -144,6 +150,9 @@ export function CheckoutCard({
   const [address, setAddress] = useState<Address | null>(null);
   // Adres mağazanın siparişine bağlandı mı (bağlanamazsa kargo / ödeme widget'ta seçilmez, hatırlatma çıkar).
   const [bound, setBound] = useState(false);
+  // H2 (2026-12-15): mağaza tazelemeye rağmen sayfanın yenilenmesini istedi — adres adımında mağazanın mesajı ve
+  // [Ödeme sayfasında devam et] (kart sessizce son adıma geçmez).
+  const [siteFallback, setSiteFallback] = useState<string | null>(null);
   const [phoneConfirmed, setPhoneConfirmed] = useState<boolean | null>(null);
   const [options, setOptions] = useState<ChoiceList | null | undefined>(undefined);
   const [shipping, setShipping] = useState<Choice | null>(null);
@@ -282,6 +291,10 @@ export function CheckoutCard({
   const pendingStep = useRef<CheckoutStep | null>(null);
   const chooseShippingRef = useRef<(choice: Choice, auto?: boolean) => Promise<void>>(async () => undefined);
   const describeRef = useRef<CardCommands['describe']>(() => null);
+  // Teşhis kaydının "bu sohbette kaçıncı sipariş" alanı.
+  useEffect(() => {
+    setOrderOrdinal(orderOrdinal);
+  }, [orderOrdinal]);
   // Oturumdan kilitli gelen kart Özet'ten başlıyorsa kilit kalkar.
   useEffect(() => {
     if (cartLocked && !locked.current) onCartLock?.(false);
@@ -340,6 +353,7 @@ export function CheckoutCard({
     setAddressConfirm(null);
     setPhoneDraft(null);
     setPhoneDraftAsked(false);
+    setSiteFallback(null);
     setNotes(keep);
     pendingStep.current = next;
     setStep(next);
@@ -495,8 +509,17 @@ export function CheckoutCard({
   async function chooseAddress(chosen: Address) {
     let isBound = false;
     if (capabilities.setAddress) {
+      setSiteFallback(null);
       const result = await run(() => checkout.setAddress(chosen.id));
       if (result === null) return;
+      if (!result.ok && result.siteOnly) {
+        // H2: adım adım ilerlenmez; ileri sarmanın kalan sözü de uygulanmaz. Liste açık kalır (müşteri yeniden deneyebilir).
+        queued.current = null;
+        setAddressConfirm(null);
+        setAddressChoices(null);
+        setSiteFallback(result.message);
+        return;
+      }
       isBound = result.ok;
     }
     setAddress(chosen);
@@ -1070,6 +1093,7 @@ export function CheckoutCard({
         if (addresses === null || addresses.length === 0) return 'Kayıtlı adresin yok. "Yeni adres ekle" diyebilirsin.';
         if (addressConfirm) return `${addressConfirmQuestion(addressConfirm)} Evet ya da başka adres.`;
         if (addressChoices) return addressQuestion(addressChoices);
+        if (siteFallback !== null) return `${siteFallbackText(siteFallback, orderUrl !== null)} "Ödeme sayfasına geç" diyebilirsin.`;
         return `Siparişin hangi adrese gelsin? ${addresses.map((item, i) => `${i + 1}) ${item.title}${item.detail ? `, ${item.detail}` : ''}.`).join(' ')}`;
       }
       case 'phone':
@@ -1304,8 +1328,18 @@ export function CheckoutCard({
               </div>
             ))}
           </div>
+          {siteFallback !== null && (
+            <div className="tc-flow-error" role="alert">
+              {siteFallbackText(siteFallback, orderUrl !== null)}
+            </div>
+          )}
           {noticeView}
           <div className="tc-flow-actions">
+            {siteFallback !== null && orderUrl && (
+              <button type="button" className="tc-flow-button" onClick={complete} disabled={busy}>
+                Ödeme sayfasında devam et
+              </button>
+            )}
             {addressChoices && (
               <button type="button" className="tc-flow-button tc-flow-button-secondary" onClick={() => setAddressChoices(null)} disabled={busy}>
                 Başka adres

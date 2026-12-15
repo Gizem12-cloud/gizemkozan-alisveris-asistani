@@ -13,6 +13,7 @@ import { isRecord, pageLink, readGlobal } from './common';
 
 declare const BLOCK_JS: unknown;
 declare const callbacks: unknown;
+declare const PAGE_TYPE: unknown;
 
 const KEY = 'tsoftchat:payment-option';
 // Eski bir seçim (sekme saatlerce açık kaldıysa) sonraki bir siparişte sürpriz yapmasın; her güncellemede yenilenir.
@@ -47,8 +48,11 @@ export function pendingPaymentOption(): PaymentOptionChoice | null {
   }
 }
 
-// Mağazanın ödeme sayfası mı: temanın sipariş bloğu sayfada ya da adres PAGE_LINK.ORDER'ın yolu.
+// Mağazanın ödeme sayfası mı: temanın sipariş bloğu sayfada ya da adres PAGE_LINK.ORDER'ın yolu — ama siparişin başarı
+// sayfası (/order/approve, "Siparişiniz Başarıyla Oluşturuldu") DEĞİL (2026-12-15, H3: başarı sayfası da aynı sipariş
+// bloğunu taşıyor ve /order altında; widget orayı ödeme sayfası sanıp yeni sipariş kartını açmıyordu).
 export function isTsoftOrderPage(orderPath: string | null = pageLink('ORDER')): boolean {
+  if (isTsoftOrderSuccessPage(orderPath)) return false;
   try {
     if (document.querySelector('[data-toggle="order-page"]')) return true;
   } catch {
@@ -58,6 +62,31 @@ export function isTsoftOrderPage(orderPath: string | null = pageLink('ORDER')): 
   const path = orderPath.split(/[?#]/)[0].replace(/\/+$/, '');
   const current = window.location.pathname.replace(/\/+$/, '');
   return path !== '' && (current === path || current.startsWith(`${path}/`));
+}
+
+// Siparişin başarı sayfası mı. Temanın kendi ayrımı (block/_order.js, GET ile okundu — 2026-12-15):
+//   - Sunucu sayfayı gizli alanlarla çizer: #currentPage ('address' | 'payment' | 'approve') ve #orderState
+//     ('completed', 'error', 'confirmcustomer'…). Tema mounted'da `currentPage == 'approve' || orderState == 'completed'`
+//     ise ödeme adımlarını hiç kurmaz, onay ekranını gösterir (getApprove).
+//   - Sipariş aynı sayfada tamamlanınca (sayfa yenilenmeden) getApproveRequest `window.PAGE_TYPE = 'approve'` yapar;
+//     adım düzeninde yönlendirici '/approve'a geçer, tek sayfa düzeninde adres `<sipariş yolu>/approve` olur
+//     (history.replaceState).
+export function isTsoftOrderSuccessPage(orderPath: string | null = pageLink('ORDER')): boolean {
+  const field = (id: string): string => {
+    try {
+      const element = document.getElementById(id);
+      return element instanceof HTMLInputElement ? element.value.trim().toLowerCase() : '';
+    } catch {
+      return '';
+    }
+  };
+  if (field('currentPage') === 'approve' || field('orderState') === 'completed') return true;
+  if (readGlobal(() => (typeof PAGE_TYPE === 'undefined' ? undefined : PAGE_TYPE)) === 'approve') return true;
+  if (window.location.hash.replace(/\/+$/, '') === '#/approve') return true;
+  if (orderPath === null) return false;
+  const path = orderPath.split(/[?#]/)[0].replace(/\/+$/, '');
+  const current = window.location.pathname.replace(/\/+$/, '');
+  return path !== '' && current === `${path}/approve`;
 }
 
 // Ödeme sayfasında, widget yüklenince (platforms/index.ts → startPlatformPage). Saklı seçim her ödeme listesi

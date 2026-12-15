@@ -8,7 +8,7 @@ olduğu gibi taşındı; bölümlerdeki "bkz. Açık riskler / Mentora sorulacak
 "STATE.md sadeleştirmesi" girdisine gider.
 
 İçindekiler:
-- Adım 7 (entegrasyon): ortam notları · yeni sıra ve 05 kararları · katalog kopyası ve güncellik · kataloğun T-Soft'a yüklenmesi (panel kuralları) · 03 + 04 planı (widget ucu, widget.js, Tur 6) · 06 sepete ekleme (T-Soft sepeti, kararlar, kart şeması, Tur 8 sepet uçları) · sepet ve sipariş: sektörden ve altyapıdan bağımsızlık (tasarım kuralı) · sohbetten sipariş akışı (Tur A + Tur B Salı sürümü uygulandı) · sohbet geçmişi + event SDK + üye profili + zamanlayıcı (sprint 2026-11-22) · widget'ta sesli konuşma (2026-11-23) · yazılı / sesli komutlar ve demo kontrolünden kalanlar (2026-11-24) · **repo ayırma aşama 1 (2026-11-24)** · **mimari revizyon (2026-11-24: store_id, model katmanı, skill'ler, vektör, RAG, MCP…)** · iptal edilen planlar · mentor cevapları
+- Adım 7 (entegrasyon): ortam notları · yeni sıra ve 05 kararları · katalog kopyası ve güncellik · kataloğun T-Soft'a yüklenmesi (panel kuralları) · 03 + 04 planı (widget ucu, widget.js, Tur 6) · 06 sepete ekleme (T-Soft sepeti, kararlar, kart şeması, Tur 8 sepet uçları) · sepet ve sipariş: sektörden ve altyapıdan bağımsızlık (tasarım kuralı) · sohbetten sipariş akışı (Tur A + Tur B Salı sürümü uygulandı) · sohbet geçmişi + event SDK + üye profili + zamanlayıcı (sprint 2026-11-22) · widget'ta sesli konuşma (2026-11-23) · yazılı / sesli komutlar ve demo kontrolünden kalanlar (2026-11-24) · **repo ayırma aşama 1 (2026-11-24)** · **sipariş akışı hataları (2026-12-15: H3 başarı sayfası, H2 set-address tazeleme, teşhis kaydı, H1 sepet doluyken "sipariş ver")** · **mimari revizyon (2026-11-24: store_id, model katmanı, skill'ler, vektör, RAG, MCP…)** · iptal edilen planlar · mentor cevapları
 - Konuşma / eşleştirme: Danışman katmanı ilkeleri (henüz uygulanmadı) · Dilim 2 alanlar planı · state şeması · mergeState sırası · decideNextStep sırası · question şeması · dilimleme · renk (madde 6) · ortak etiket kuralı · sığ/derin ikiz testler
 - Tek mesaj: marka eşleştirme · fiyat virgül kuralı · zarar/nikel · kategori yazım toleransı (madde 9) · madde 10 (sepet sorgusu) · madde 11 (Ollama zaman aşımı)
 - Çalışma kuralları: Gizem'in yapacakları sadece sohbette · test önerilerinin biçimi
@@ -937,7 +937,8 @@ model çağrısı ~2,5 sn — HEAD koduyla da aynı; ortam).
   tamamla / "ödeme sayfasına geç" komutu) ve ödeme sayfası denetimi (`isTsoftOrderPage`: `[data-toggle="order-page"]` ya da
   adres). Olası kökler (doğrulanmadı): T-Soft oturumunda kalan sipariş adımı yüzünden yeni kartın adımları hızlı akışla son
   adıma kayıp tetikleyen cümlenin kalanının "tamamla" olarak işlenmesi; ödeme sayfasının HTML'inin (CSRF için GET) ya da
-  sayfadaki bir öğenin `order-page` işareti taşıması. Elle kontrol listesi raporda.
+  sayfadaki bir öğenin `order-page` işareti taşıması. Elle kontrol listesi raporda. **Güncelleme (2026-12-15): kök bulundu —
+  başarı sayfası (`/order/approve`) ödeme sayfası sayılıyordu; "Sipariş akışı hataları (2026-12-15)" → H3.**
 
 ### G8 — IntentRouter ve eval
 - **Route kaydı:** `chat_messages.route` (string 32, boş olabilir; migration `2026_12_01_100002`, demo'da çalıştı). Intent yolunda
@@ -970,7 +971,79 @@ model çağrısı ~2,5 sn — HEAD koduyla da aynı; ortam).
 - Düzeltme (`platforms/tsoft/checkout.ts` → setAddress): bağlama başarısızsa temanın sırası — GET get-address-list, sonra
   set-address bir kez daha; ikinci deneme okunamazsa ilk cevabın mesajı; yine başarısızsa "[tsoftchat] sipariş adımı
   başarısız: set-address, status …" konsola sayfa başına bir kez. İlk bağlama başarılıysa istek sırası değişmedi. Test
-  `tsoftAddressBind.test.ts` (3). Kök doğrulaması demo'da (Gizem).
+  `tsoftAddressBind.test.ts` (3). Kök doğrulaması demo'da (Gizem). **Güncelleme (2026-12-15): asıl kök sipariş sürecinin
+  hiç başlamamış / bayat olması — "Sipariş akışı hataları (2026-12-15)" → H2.**
+
+## Sipariş akışı hataları (2026-12-15: H3, H2, teşhis kaydı, H1)
+
+Gizem'in demo mağaza kanıtlarıyla üç hata (sıra H3 → H2 → H1). Tema JS'i yalnız GET ile okundu (`block/_order.js`,
+`common.js`, `endpoint.js`, `block/cart.js`); mağazaya POST / sepet / sipariş isteği atılmadı.
+
+### H3 — başarı sayfası ödeme sayfası değil
+- Kök: `isTsoftOrderPage` `[data-toggle="order-page"]` işaretine ya da `/order` ile başlayan her yola bakıyordu. Başarı sayfası
+  (`/order/approve`) aynı sipariş bloğunu taşıyor ve `/order/` altında → orada "siparişi tamamla" "Zaten ödeme sayfasındasın"
+  diyordu (G7b.4'ün kökü).
+- Temanın ayrımı (`_order.js`): sunucu gizli alanlarla çizer — `#currentPage` (address / payment / approve) ve `#orderState`
+  (completed, error, confirmcustomer); `currentPage == 'approve' || orderState == 'completed'` ise tema onay ekranını kurar.
+  Sayfa yenilenmeden tamamlanınca `window.PAGE_TYPE = 'approve'`, adım düzeninde yönlendirici `/approve`, tek sayfa düzeninde
+  adres `<sipariş yolu>/approve`.
+- Karar: `isTsoftOrderSuccessPage()` (`platforms/tsoft/paymentOption.ts`) bu dört işaretten biri varsa doğru;
+  `isTsoftOrderPage` başarı sayfasında yanlış. Sonuç: başarı sayfasında yeni sipariş kartı Özet'ten açılır, ödeme alt seçeneği
+  taşıması orada çalışmaz, sepet listesi kilitsiz. Ödeme sayfasındaki davranış aynı. Test `h3OrderSuccessPage.test.tsx` (5).
+
+### H2 — set-address "Lütfen sayfayı yenileyiniz."
+- Kanıt: sohbetten sepete ekleme sonrası ilk siparişte `POST order-v5/set-address/…` iki kez HTTP 200 +
+  `{"status":0,"statusText":"Lütfen sayfayı yenileyiniz.","reason":"sayfayı yenileyin"}`; kart kargo / ödemeyi atlayıp son mesaja geçti.
+- Tema ile karşılaştırma (rapordaki tablo): tema set-address'i yalnız sunucunun az önce çizdiği `/order`'da çağırır; sunucu
+  "sipariş sürecini" o çizimde kurar (sonrasında sepet "Sipariş süreci devam ederken sepette değişiklik yapılamaz" —
+  EOC0001). Açılış sırası get-summary → get-address-list → get-summary → set-address. set-address CSRF taşımaz (temanın
+  `request()`'i yalnız Accept-Language gönderir; `checkoutCSRFToken` yalnız `order-v5/checkout`'ta) → CSRF yorumu tutmuyor.
+  Temanın sipariş adımlarındaki genel kurtarma yolu sayfayı yenilemek (next-order hata → `window.location.reload()`). Widget
+  ise kartı başka sayfada açıyor; süreç hiç başlamamış (ya da sepet değişikliği / tamamlanan siparişle bitmiş) → sunucu
+  "sayfayı yenileyin" diyor. 2026-12-01'deki get-address-list + yeniden deneme bu durumu çözmüyor (kanıtta ikinci deneme de
+  aynı cevap).
+- Karar (`platforms/tsoft/orderSession.ts`): "tazeleme" = temanın sayfa açılışı — `GET /order` (sunucu süreci kurar; HTML
+  kullanılmaz, saklanmaz) → `GET get-summary` → `GET get-address-list`. (1) Widget bu sayfada sepeti değiştirdiyse (ekleme,
+  adet, silme, geri al, indirim kodu; sohbette oluşan sipariş) ya da sayfa başarı sayfasıysa set-address'ten ÖNCE bir kez;
+  (2) set-address "sayfayı yenileyin" türü cevap verirse (status ≠ 1 ve `reason` / `statusText` içinde yenile / refresh /
+  reload) bir kez tazelenip yeniden denenir; (3) yine olmazsa sonuç `{ok: false, message, siteOnly: true}` → kart ilerlemez,
+  adres adımında "Adresin siparişe buradan bağlanamadı. Mağazanın cevabı: „…” Adresini, kargonu ve ödemeni ödeme sayfasında
+  seçerek devam edebilirsin." + [Ödeme sayfasında devam et]. Yenileme istemeyen hatalarda 2026-12-01 yolu ve "Ödeme sayfasında
+  şu adresi seç" hatırlatması aynen (eski testler değişmedi). Bayatlık sayacı modül düzeyinde, her sipariş adaptörü kendi
+  gördüğü değeri tutar (sayfada tek adaptör — `checkout/adapters.ts`).
+- Bilinen risk (doğrulanmadı): `/order` çizilince mağaza sepeti kilitleyebilir (EOC0001) — temanın kendisinde de ödeme
+  sayfasına geçince aynı. Kilitliyken widget'ın Özet düzenlemesi "Sepet ödeme adımında; değişikliği sitenin sepet sayfasından
+  yapabilirsin." der. Demo'da elle kontrol Gizem'de.
+- Testler `h2OrderSessionRefresh.test.tsx` (adaptör 5, kart 2, teşhis 3).
+
+### Teşhis kaydı
+- Sipariş akışında başarısız adım → konsola (console.error) sayfa başına bir kez: `[tsoftchat] sipariş hatası | adım: <ad> |
+  HTTP <kod> | status <değer> | mesaj: <mağazanın mesajı> | önceki adım: <ad> | bu sohbette kaçıncı sipariş: <n>`. Her zaman
+  yazılır (bayrak yok). Mesaj `maskPersonalData` + `maskKnownPersonalData`'dan geçer, tek satıra indirilir, 160 karakterde
+  kesilir; `reason` farklıysa parantez içinde. Adımlar: cart/load, address/get-list, order sayfası, get-summary,
+  get-address-list, set-address, get-cargo-companies, get-payment-types, setPaymentTitleFromTab, address/save (yalnız HTTP /
+  ağ hatası), next-order/*, checkout, step/approve, checkout CSRF. "Kaçıncı sipariş" = kartın öncesindeki tamamlanmış kartlar + 1
+  (`useFlows.orderOrdinal`; "Siparişe devam" kartları sayılmaz). Genel modül `checkout/orderDiagnostics.ts`, T-Soft okuyucu
+  `platforms/tsoft/orderDiagnostics.ts`.
+- G7b'nin satırı ("[tsoftchat] sipariş adımı başarısız: …", console.warn) olduğu gibi kaldı: değiştirmek
+  `tsoftAddressBind.test.ts` (1) ve `g7bOrderFlow.test.tsx` (2) beklentilerini değiştirirdi (yalnız H1 beklentisi onaylıydı). İki
+  satır aynı olaya ait; eski satır kaldırılmak istenirse o beklentiler Gizem'in onayıyla değişir.
+
+### H1 — sepet doluyken "sipariş ver"
+- Kök: "sipariş" + ver* `addToCartIntent`'in de açık isteği (G7b'de bilinçli) → sipariş dalı `checkoutAfterCart` deyip
+  sepete ekleme dalına bırakıyordu; hedef ürün yok → "Hangi ürünü eklemek istersin?". "siparişi ver" (ekli) bu kurala girmediği
+  için çalışıyordu. "sipariş vereyim" ise `ORDER_ACTION_SUFFIX`'te yoktu.
+- Karar (Gizem onaylı): `CheckoutIntent::ordersFilledCart` — `context.cart.count > 0` (widget'ın sayfa bağlamı; modele gitmez)
+  ve mesaj kendi hedefini göstermiyorsa (sepet / ekle sözü, gösterici, katalog araması, ürün sayfası, katalogdaki ad parçası
+  yok) kart doğrudan (`IntentRouter` ve legacy yolunda aynı). Sepet boş ya da bilinmiyorsa (bağlam yok) bugünkü davranış.
+  `ORDER_ACTION_SUFFIX`'e birinci şahıs istek `y?[ae]y[iu]m` ("vereyim", "tamamlayayım"); soru eki gelirse dışlanır. Yan
+  etki: "siparişi vereyim" (ekli) artık sepetten bağımsız kart açar (G7b'deki "siparişi ver" gibi).
+- Değişen test beklentisi: yok — `WidgetCheckoutTriggerTest::test_order_request_without_product_stays_in_add_to_cart_branch`
+  bağlamsız gönderiyor (sepet bilinmiyor), `AddToCartIntentTest` niyet sınıflandırmasını ölçüyor; ikisi de aynen geçiyor.
+- Ürün sayfasında sepet doluyken "sipariş ver": bugünkü gibi (önce sayfadaki ürün eklenir, ardından kart) — kanıt kapsamında
+  değil, değiştirilmedi.
+- Eval: `chat:catalog-eval` kayıtlarına isteğe bağlı `context` (yalnız `{"cart": {"count": n}}`), etikette "[sepet: n]".
+  Geliştirme setine 7 cümle (4 dolu sepet → checkout, 1 boş sepet, 2 dışlama). Test `CheckoutFilledCartTest` (10).
 
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 

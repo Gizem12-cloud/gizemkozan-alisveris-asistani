@@ -1,5 +1,6 @@
 import { productImage } from '../../cardMedia';
 import type { AddToCartInput, AddToCartResult, CartAdapter, CartChangeResult, CartContents, CartLine } from '../../cart/types';
+import { markOrderSessionStale } from './orderSession';
 import { syncThemeCart } from './themeCart';
 
 // T-Soft sepet adaptörü (06): sepete ekleme mağazanın kendi ucuna, aynı origin'den ve müşterinin çerezleriyle
@@ -312,6 +313,8 @@ function toResult(body: unknown): AddToCartResult {
 // G7: başarılı değişiklikten sonra temanın göstergeleri (themeCart.ts). Cevapta toplamlar yoksa (cevap biçimi değişirse)
 // sayaç taze cart/load'dan hesaplanır; sayaç eklemede toResult'ta zaten güncellendi (counter false).
 async function syncAfterChange(body: unknown, counter: boolean): Promise<void> {
+  // H2 (2026-12-15): sepet değişti — mağazanın sipariş süreci bayat; sipariş kartı adresi bağlamadan önce tazeler.
+  markOrderSessionStale();
   if (!counter) {
     syncThemeCart(null);
     return;

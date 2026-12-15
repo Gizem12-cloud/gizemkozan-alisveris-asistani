@@ -15,6 +15,9 @@ use App\Search\ProductNameSearch;
 // Gün işi G7b (2026-12-01): "sipariş" (ekli biçimleriyle) + işlem fiili (ver, tamamla, oluştur, bitir, geç, onayla) birlikte →
 // sipariş kartı ("siparişi ver", "siparişimi oluştur", "siparişe geçelim"). "sipariş vermek istiyorum" sepete ekleme dalının
 // da açık isteği olduğu için IntentRouter'da bugünkü sıra korunur (önce sepete ekleme; doğrudan ekleme çıkarsa kart).
+// H1 (2026-12-15, Gizem onaylı): sepette ürün varken (widget'ın sayfa bağlamı: context.cart.count > 0) hedef ürünü olmayan
+// "sipariş ver / vereyim / verelim / vermek istiyorum" sepetin siparişidir → kart (ordersFilledCart). Sepet boş ya da
+// bilinmiyorsa bugünkü davranış ("Hangi ürünü eklemek istersin?"). Dışlamalar matches()'te, önce.
 //
 // Sipariş başlatmayanlar (inceleme, 2026-10-21): geçmiş zaman ("ödeme yaptım", "siparişi tamamladım"), "-madan /
 // -meden", yapamama ("geçemedim", "yapamıyorum"), şikâyet ve soru ("hata alıyorum", "ne kadar", "öğrenmek
@@ -34,7 +37,8 @@ final class CheckoutIntent
     // -mek / -meyi, geniş zaman "verir misin", -sene, gelecek, şimdiki). Edilgen ("verildi"), olumsuz emir ("verme"),
     // "gece" / "gecikme" gibi aynı harflerle başlayan başka sözler bu eklere uymaz; geçmiş / -madan / yapamama ayrıca engelli.
     private const ORDER_ACTION_VERBS = ['ver', 'tamamla', 'olustur', 'bitir', 'gec', 'onayla'];
-    private const ORDER_ACTION_SUFFIX = '/^(?:|[iu]n|[iu]n[iu]z|y?[ae]l[iu]m|y?[ae]bil\p{L}*|m[ae]k\p{L}*|m[ae]y[iu]|[iaeu]?r|s[ae]n[ae]|y?[ae]c[ae][gk]\p{L}*|[iu]?yor\p{L}*)$/u';
+    // H1: birinci şahıs istek "-eyim / -ayım" ("sipariş vereyim", "siparişi tamamlayayım"; soru eki gelirse matches() engeller).
+    private const ORDER_ACTION_SUFFIX = '/^(?:|[iu]n|[iu]n[iu]z|y?[ae]l[iu]m|y?[ae]y[iu]m|y?[ae]bil\p{L}*|m[ae]k\p{L}*|m[ae]y[iu]|[iaeu]?r|s[ae]n[ae]|y?[ae]c[ae][gk]\p{L}*|[iu]?yor\p{L}*)$/u';
 
     // Geçmiş zaman (-dı/-tı + kişi), duyulan geçmiş (-mış), -madan/-meden, yapamama (-amıyor/-emiyor), olumsuz şimdiki
     // zaman (-mıyor) ve gelecek (-mayacak). Normalize: ı→i, ü→u.
@@ -180,6 +184,33 @@ final class CheckoutIntent
         }
 
         return false;
+    }
+
+    // H1 (2026-12-15): matches() doğru ve mesaj sepete ekleme dalının da açık isteğiyse ("sipariş vermek istiyorum") —
+    // sepette ürün varsa ve mesaj kendi hedefini göstermiyorsa (sepet sözü / ekle, gösterici, katalog araması, ürün sayfası,
+    // katalogda geçen ad parçası yok) sepetin siparişi: kart doğrudan açılır. Sepet adedi tarayıcının sayfa bağlamından
+    // (sadece bu karar; modele gitmez).
+    public function ordersFilledCart(string $message, array $filters, WidgetTurn $widget, ChatTools $tools): bool
+    {
+        $count = $widget->context['cart']['count'] ?? null;
+        if (! is_numeric($count) || (int) $count <= 0) {
+            return false;
+        }
+
+        $words = array_map(fn (string $word) => self::corrected($word),
+            preg_split('/[^\p{L}\p{N}]+/u', TurkishText::normalize($message), -1, PREG_SPLIT_NO_EMPTY));
+
+        if ($this->anyStartsWith($words, ['sepet', 'ekle']) || array_intersect($words, AddToCartWords::POINTERS) !== []
+            || $tools->hasCatalogSignal($filters)) {
+            return false;
+        }
+
+        $pageProduct = $widget->context['product']['id'] ?? null;
+        if (is_string($pageProduct) && $pageProduct !== '') {
+            return false;
+        }
+
+        return $this->names->knownTokens($widget->store, ProductNameQuery::fromMessage($message))->isEmpty();
     }
 
     // "satın almak istiyorum": hedef ürün yoksa sipariş isteği.

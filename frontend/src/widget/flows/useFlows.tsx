@@ -330,6 +330,7 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
             onCommands={(commands) => {
               cardCommands.current = commands;
             }}
+            orderOrdinal={orderOrdinal(messages, id)}
           />
         );
       }
@@ -627,6 +628,14 @@ function memberWelcome(products: NonNullable<WidgetMessage['products']>): Omit<W
 
 function checkoutMessage(step?: CheckoutStep, cartLocked = false): Omit<WidgetMessage, 'id'> {
   return { role: 'assistant', content: CHECKOUT_TEXT, flow: { type: 'checkout', ...(step ? { step } : {}), ...(cartLocked && step !== 'summary' ? { cartLocked: true } : {}) } };
+}
+
+// Teşhis kaydı (2026-12-15): bu kart, bu sohbette kaçıncı sipariş hazırlığı — kendisinden önce tamamlanan (ödeme sayfasına
+// geçilen ya da sohbette sipariş verilen) kartlar + 1. "Siparişe devam" ile açılan kartlar ayrı sipariş sayılmaz.
+export function orderOrdinal(messages: WidgetMessage[], id: string): number {
+  const index = messages.findIndex((m) => m.id === id);
+  const before = index < 0 ? messages : messages.slice(0, index);
+  return before.filter((m) => m.flow?.type === 'checkout' && m.flow.completed === true).length + 1;
 }
 
 // Etkin akış: en son akış kartı (önceki kartlar kapanır).

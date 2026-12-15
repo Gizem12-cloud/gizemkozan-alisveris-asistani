@@ -2,6 +2,8 @@ import type { Agreement, OrderLine, PlaceOrderResult } from '../../checkout/type
 import { flushEventsNow, trackWidgetEvent } from '../../events';
 import { endpointUrl, isRecord, pageLink, statusTextOf, storeRequest } from './common';
 import { trackChatOrder } from './events';
+import { noteTsoftStep, reportTsoftFailure } from './orderDiagnostics';
+import { markOrderSessionStale } from './orderSession';
 import { syncThemeCart } from './themeCart';
 
 // T-Soft: sohbet içi son onay (2026-11-24; bayrak arkasında, varsayılan KAPALI — WIDGET_IN_CHAT_ORDER). Sıra, temanın
@@ -98,6 +100,7 @@ export async function tsoftPlaceOrder(input: { paymentId: string; optionId: stri
       logOrderStepFailure(`next-order/${step}`, response);
       return site(failureText(response?.body));
     }
+    noteTsoftStep(`next-order/${step}`);
   }
 
   const form = new FormData();
@@ -113,6 +116,9 @@ export async function tsoftPlaceOrder(input: { paymentId: string; optionId: stri
     logOrderStepFailure('checkout', result);
     return site(failureText(result?.body));
   }
+  noteTsoftStep('checkout');
+  // Sipariş oluştu: mağazanın sipariş süreci bitti; sonraki sipariş kartı adres bağlamadan önce tazeler (orderSession.ts).
+  markOrderSessionStale();
 
   // Sipariş oluştu: numara onay sayfasının verisinden (okunamazsa numarasız başarı — sipariş yine de oluştu).
   const approve = await storeRequest('GET', endpointUrl('ORDER_STEP_APPROVE', '/srv/service/order-v5/step/approve'));
@@ -134,6 +140,8 @@ export async function tsoftPlaceOrder(input: { paymentId: string; optionId: stri
 let failureLogged = false;
 
 export function logOrderStepFailure(step: string, response: { httpStatus: number; body: unknown } | null): void {
+  // 2026-12-15: ayrıca teşhis kaydının tek satırı (orderDiagnostics; kendi sayfa başına bir kez kuralıyla, console.error).
+  reportTsoftFailure(step, response);
   if (failureLogged) return;
   failureLogged = true;
   const raw = response === null ? 'yok' : isRecord(response.body) && response.body.status !== undefined ? String(response.body.status) : String(response.httpStatus);

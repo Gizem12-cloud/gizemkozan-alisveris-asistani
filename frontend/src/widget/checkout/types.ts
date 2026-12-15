@@ -78,7 +78,9 @@ export type Choice = {
 // Liste + mağazanın mesajı (ör. "Bu adrese kargo gönderimi yok").
 export type ChoiceList = { choices: Choice[]; message: string | null };
 
-export type StepResult = { ok: true } | { ok: false; message: string };
+// siteOnly (2026-12-15, H2): mağaza tazelemeye rağmen sayfanın yenilenmesini istiyor — kart sessizce ilerlemez, mağazanın
+// mesajıyla "ödeme sayfasında devam et" seçeneğini gösterir.
+export type StepResult = { ok: true } | { ok: false; message: string; siteOnly?: boolean };
 
 export type CheckoutCapabilities = {
   // Seçilen adres mağazanın siparişine bağlanabiliyor mu; kargo ve ödeme widget'ta seçilebiliyor mu; adres widget'ta
