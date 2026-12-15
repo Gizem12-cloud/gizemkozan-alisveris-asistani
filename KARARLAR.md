@@ -1017,7 +1017,7 @@ Gizem'in demo mağaza kanıtlarıyla üç hata (sıra H3 → H2 → H1). Tema JS
 - Testler `h2OrderSessionRefresh.test.tsx` (adaptör 5, kart 2, teşhis 3).
 
 ### Teşhis kaydı
-- Sipariş akışında başarısız adım → konsola (console.error) sayfa başına bir kez: `[tsoftchat] sipariş hatası | adım: <ad> |
+- Sipariş akışında başarısız adım → konsola (console.error) sipariş denemesi (kart) başına bir kez (tur 2 / H7'den önce sayfa başına bir kezdi): `[tsoftchat] sipariş hatası | adım: <ad> |
   HTTP <kod> | status <değer> | mesaj: <mağazanın mesajı> | önceki adım: <ad> | bu sohbette kaçıncı sipariş: <n>`. Her zaman
   yazılır (bayrak yok). Mesaj `maskPersonalData` + `maskKnownPersonalData`'dan geçer, tek satıra indirilir, 160 karakterde
   kesilir; `reason` farklıysa parantez içinde. Adımlar: cart/load, address/get-list, order sayfası, get-summary,
@@ -1044,6 +1044,56 @@ Gizem'in demo mağaza kanıtlarıyla üç hata (sıra H3 → H2 → H1). Tema JS
   değil, değiştirilmedi.
 - Eval: `chat:catalog-eval` kayıtlarına isteğe bağlı `context` (yalnız `{"cart": {"count": n}}`), etikette "[sepet: n]".
   Geliştirme setine 7 cümle (4 dolu sepet → checkout, 1 boş sepet, 2 dışlama). Test `CheckoutFilledCartTest` (10).
+
+## Sipariş akışı — tur 2: havale, teşhis, ödeme açıklaması, başarı mesajı (2026-12-15: H4, H7, H6, H5, H8)
+
+Gizem'in elle test kanıtlarıyla (K1–K6). Tema JS'i yalnız GET ile okundu (`block/_order.js` ve sayfanın diğer betikleri); mağazaya POST, sepet, sipariş, adres, ödeme seçimi isteği atılmadı. Ayrıntı GUNLUK.md.
+
+### H4 — havale / EFT sohbetten
+- **Kök neden:** widget checkout'un CSRF anahtarını ödeme seçildikten SONRA `GET /order` ile alıyordu. Sunucu bu sayfa açılışında sipariş sürecini yeniden kuruyor ve ödeme seçimi sıfırlanıyor (kanıt: özette PAYMENT {ID: 0, NAME: null}). Tema anahtarı sayfa açılışında, hiçbir seçimden önce alır (`#checkoutCSRFToken`).
+- **Karar:** anahtar sırası: sayfadaki `#checkoutCSRFToken` (ödeme sayfasındaysa) → bu sayfada yapılmış oturum tazelemesinin anahtarı (H2'nin `GET /order`'ı, adres bağlamadan önce) → yoksa tazele + seçimleri temanın sırasıyla yeniden uygula (get-payment-types/{kargo} → setPaymentTitleFromTab/{id} → get-summary). Yeniden uygulamadan sonra özette okunabilir ödeme kimliği seçilenden farklıysa sipariş verilmez (adım "ödeme seçimi", ödeme sayfasına yönlendirme). Ara cevaplar temada olduğu gibi yok sayılır.
+- **Banka hesabı:** temanın kuralı (`getPayment`): SELECT_OPTION = BANK_LIST'te SELECTED=='1' olan, yoksa tek hesap; checkout'ta `paymentSubId` olarak gider. Widget aynı kural; birden fazla hesap ve seçili yoksa kart "Havale / EFT: hangi hesaba ödeyeceksin?" diye sorar (seçenekler banka · şube · IBAN'ın son 4 hanesi). `paymentSubId` yalnız BANK_LIST'teki bir kimlik olabilir.
+- ~~**STATUS false ödeme türleri kartta sunulmaz**~~ **Geri alındı (D1, 2026-12-15, Gizem: talimat yanlıştı):** kart ödeme sayfasındaki türlerin aynısını gösterir (tema listeyi STATUS'a göre süzmez; iyzico'yu REF.CODE 5 + STATUS false ise seçilince hata metniyle gösterir). Sohbette onaylanamayan tür seçilince son adımda [Siparişi tamamla] ödeme sayfasına gönderir. STATE → "Korunacak davranışlar".
+- Test `frontend/tests/widget/h4HavaleOrder.test.tsx` (8), ortak sahte mağaza `frontend/tests/widget/support/tsoftOrderStore.tsx` (uydurma veri).
+
+### H7 — teşhis satırı her başarısızlıkta
+- **Kök neden (K3):** kartın "Sipariş burada tamamlanamadı" dediği yolların bir kısmı teşhis kaydına bağlı değildi: kartın `catch`'i (istisna), `tsoftPlaceOrder`'ın erken çıkışları (sohbette verilemeyen yöntem, havale hesabı / alt seçenek bulunamadı) ve kart düzeyindeki okunamayan liste / özet / sözleşme durumları. Ayrıca satır sayfa başına bir kez yazıldığı için aynı sayfadaki önceki bir başarısızlık sonrakileri susturuyordu. K1'in tam olarak hangi yoldan geçtiği canlı checkout cevabı olmadan kanıtlanamadı.
+- **Karar:** her başarısız yol tek satır yazar; "bir kez" artık sipariş denemesi (kart) başına (`startOrderAttempt`, kart açılınca). Kart düzeyindeki adımlar "kart: <adım>" (adres listesi, kargo listesi, ödeme listesi, sipariş özeti, sözleşmeler, adres, kargo seçimi, ödeme seçimi, sipariş onayı); istisnada mesaj yalnız hata türü ("istisna: TypeError"), metni yazılmaz. Erken çıkışlar "ödeme yöntemi", "havale hesabı", "ödeme alt seçeneği".
+- Test `frontend/tests/widget/h7OrderDiagnostics.test.tsx` (6).
+
+### H6 — ödeme açıklaması kartta
+- Seçilen ödeme türünün DECLERATION'ı (HTML) düz metne çevrilip kartın son adımında gösterilir (`.tc-payment-description`, 1200 karakterde kesilir); metin mağazanındır, uydurulmaz. Havalede seçilen hesap: banka, şube, alıcı, IBAN + [IBAN'ı kopyala].
+- **Kişisel veri:** DECLERATION müşterinin adını içerebilir → yalnız kartın canlı durumunda (React state) tutulur; mesaj geçmişine (sessionStorage), backend'e, modele ve konsola girmez. IBAN ve banka bilgisi mağazanın.
+- Test `frontend/tests/widget/h6PaymentDescription.test.tsx` (4).
+
+### H5 — başarı mesajı mağazanın metniyle
+- Seçilen türün SUCCESSDECLERATION'ı: "Sayın %AD% %SOYAD%" hitabı ve ad / soyad yer tutucuları çıkarılır; %SIPARIS_NO%, %TOPLAM_FIYAT% (son sipariş özetindeki genel toplam; başarı sayfasında onay verisindeki toplam), %EXCHANGE_BIRIM% (hesabın para birimi, yoksa TL) doldurulur; düz metin; son bekçi `maskKnownPersonalData`. Sipariş numarası yoksa ya da metin yoksa bugünkü mesaj. Toplam bilinmiyorsa toplamın geçtiği satır atılır. Siparişlerim bağlantısı kalır.
+- Havalede mesajın altında hesap (banka · şube, alıcı, IBAN) ve "Ödemenin açıklamasına sipariş numaranı (TS…) yazmayı unutma.".
+- **Başarı sayfası (ödeme sayfasından verilen sipariş, K4):** temanın onay kancası `callbacks.order.approve(orderData)` (block/_order.js → getApproveRequest) ve widget yüklendiğinde onay zaten okunmuşsa `BLOCK_JS._ORDER.approve.orderData`. Sipariş numarası `orderData.transaction`, metin `BLOCK_JS._ORDER.PAYMENT` (tema setPayment'ta ödeme listesindeki kaydı yazar), hesap `bankList` + SELECT_OPTION. Mağazaya istek atılmaz. Sayfa sıfırdan yüklendiyse (ödeme kuruluşundan dönüş) temanın ödeme listesi boş olabilir → bugünkü mesaj.
+- **Bir kez:** sipariş numarasının özeti (`orderDigest`, FNV-1a) sessionStorage'da `tsoftchat:order-msg:` anahtarıyla; sohbetten verilen sipariş de işaretlenir, başarı sayfasında ikinci kez gösterilmez. order_complete'in tekrar sayılmama kuralıyla aynı yöntem, ayrı anahtar. Mesaj yalnız widget'ta.
+- Test `frontend/tests/widget/h5OrderSuccessMessage.test.tsx` (7).
+
+### H8 — anlamsal arama "kışlık ürün öner" (yalnız teşhis; regresyon değil)
+- Yol: genel anlamsal arama (IntentRouter 14), kapı b (tarif dili: "kışlık"), eşik 0,45, kuyruk 0,035. Mağaza 2'de benzerlikler düz: Örnek Ürün 1 0,490 · Örnek Ürün 8 0,476 · Örnek Ürün 7 0,471 · Kuzey Kadın Polar Ceket 0,471.
+- Kök: gömme metni yalnız "ad. kategori. marka." (demo ürünlerin açıklaması boş); sorgudaki genel "ürün" kelimesi adında "Örnek Ürün" geçen T-Soft hazır ürünlerini öne çekiyor ("kışlık bir şey öner" → Polar Ceket 0,532 ilk). Mağaza 1'de (aynı katalog, Örnek Ürünler yok) doğru.
+- Regresyon değil: gömmeler 2026-12-01'den, gömme metnini kuran kod 2026-11-24'ten beri aynı; arama kodundaki tek değişiklik (745bc74) eşit benzerlikte `product_id` sırası. Kod değişmedi; geliştirme setine 4 cümle (mağaza 1'de doğru; mağaza 2'de "kışlık ürün öner" ve "kışlık ürünler" YANLIŞ). Typesense geçişinde yeniden ölçülecek (SONRA.md).
+
+## Sipariş akışı — tur 3: iyzico geri, kaçışlı mağaza metni (2026-12-15: D1, D2)
+
+Gizem'in elle testi: havale ile sohbetten sipariş başarılı (TS151217), hesap ve IBAN satırları doğru. İki düzeltme; ayrıntı GUNLUK.md.
+
+### D1 — iyzico kartta yeniden
+- Tur 2'nin STATUS süzgeci kaldırıldı (yukarıda tur 2 → H4). H4'ün anahtar sırası ve banka hesabı seçimi aynen.
+
+### D2 — mağaza metni kaçışlı
+- **Kök neden:** mağaza SUCCESSDECLERATION'ı HTML'i kaçışlı saklıyor; demo mağazada varlıkların noktalı virgülü bozuk ("&lt2;p&gt2;" — HTML noktalı virgülsüz "&lt"yi "<" diye çözdüğü için sohbette "<2;p>2;" göründü). Widget metni tek kez çözüyordu (etiketler düz metin olarak kaldı); hitap kuralı kaçışlı metinde eşleşmediği için "Sayın "" ," da kaldı.
+- **Tema:** SUCCESSDECLERATION'ı hiç kullanmıyor; başarı sayfası sunucunun step/approve → `statusText`'ini (hazır HTML, ad dolu) gösterir (block/_order.js → getApproveRequest, şablon #order-step-approve). Widget statusText'i kullanmıyor: içinde müşterinin adı açık; yer tutuculu şablon kişisel veri açısından daha güvenli.
+- **Karar:** `decodeStoreHtml` (placeOrder.ts): bozuk varlıklar onarılır ("&lt2;" → "&lt;"), kaçışlı etiket varsa en çok iki tur &lt; &gt; &quot; &#39; &apos; &amp; çözülür (çift kaçış dahil), kaçışsız HTML'e dokunulmaz. Sonra hitap ("Sayın" + etiket / tırnak + %AD% %SOYAD% + kapanan etiket / tırnak + noktalama), metni "tıkla…" olan bağlantılar ("Alışverişe dönmek için tıklayınız" — sohbette işlemez) atılır, kalan bağlantılar düz metne iner, boş tırnaklar silinir, ilk harf büyütülür (tr). Mağazanın "[X]" gibi ifadelerine dokunulmaz. Aynı çözüm ödeme açıklamasında (DECLERATION, `paymentDescription`).
+- Varsayım: "tıkla…" bağlantı kuralı T-Soft'un hazır metnine dayanıyor; başka mağazada farklı bir yönlendirme cümlesi metinde kalabilir.
+- Test `frontend/tests/widget/d2StoreHtmlText.test.tsx` (9; üç kaçış biçimi + kaçışsız).
+
+### Onaylı davranışlar listesi (kalıcı kural)
+- Gizem'in elle onayladığı her davranış STATE → "Korunacak davranışlar"a yazılır ve testle kilitlenir; bir talimat bunlardan birini bozacaksa uygulanmaz, raporlanır. Bu turda 6 madde eklendi; listede başka testle kilitlenmemiş olanlar `frontend/tests/widget/korunanDavranislar.test.tsx` (4).
 
 ## Adım 7 → İptal edilen planlar (2026-09-28)
 

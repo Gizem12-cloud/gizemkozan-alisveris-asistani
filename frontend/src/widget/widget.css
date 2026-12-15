@@ -925,6 +925,28 @@
   color: var(--tc-text);
 }
 
+.tc-payment-description {
+  margin-top: 6px;
+  padding: 6px 8px;
+  max-height: 160px;
+  overflow-y: auto;
+  border: 1px solid #eeeeee;
+  border-radius: 6px;
+  background: #fafafa;
+  color: var(--tc-text);
+  font-size: 11px;
+  white-space: pre-line;
+}
+
+.tc-bank {
+  margin-top: 6px;
+}
+
+.tc-iban {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  user-select: all;
+}
+
 .tc-flow-hint {
   display: block;
   margin-top: 2px;

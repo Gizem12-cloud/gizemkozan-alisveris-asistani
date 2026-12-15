@@ -6,16 +6,18 @@ import { ADDRESS_ORDINAL_FILLER, addressOrdinalIn, isCartRequest, isQuestion, lo
 import type {
   Address,
   Agreement,
+  BankAccount,
   CheckoutAdapter,
   CheckoutNotice,
   CheckoutSummary,
   Choice,
   ChoiceList,
   ChoiceOption,
+  OrderSuccess,
   SaveAddressResult,
   SummaryRow,
 } from '../checkout/types';
-import { setOrderOrdinal } from '../checkout/orderDiagnostics';
+import { reportOrderFailure, setOrderOrdinal, startOrderAttempt } from '../checkout/orderDiagnostics';
 import { formatPrice } from '../format';
 import { AddressFormCard } from './AddressFormCard';
 import { siteFallbackText } from './texts';
@@ -88,7 +90,7 @@ type Props = {
   // Sohbet içi son onay açık mı (backend'in bayrağı; varsayılan kapalı).
   inChatOrder?: boolean;
   // Sohbette sipariş oluştu: akış tamamlanır, sipariş numarası ve "Siparişlerim".
-  onOrdered?: (result: { orderNumber: string | null; ordersUrl: string | null }) => void;
+  onOrdered?: (result: OrderSuccess) => void;
   onCartChanged: () => void;
   // Adres formu açılınca / kapanınca (sohbet kutusu kilidi).
   onFormOpen?: (open: boolean) => void;
@@ -223,11 +225,16 @@ export function CheckoutCard({
       .addresses()
       .then((loaded) => {
         if (!alive) return;
+        if (loaded === null) cardFailure('adres listesi', null);
         setAddresses(loaded);
         // Kayıtlı adres yoksa form doğrudan açılır.
         if (loaded !== null && loaded.length === 0 && capabilities.addAddress) setAddressForm({ mode: 'new' });
       })
-      .catch(() => alive && setAddresses(null));
+      .catch(() => {
+        if (!alive) return;
+        cardFailure('adres listesi', null);
+        setAddresses(null);
+      });
     return () => {
       alive = false;
     };
@@ -237,9 +244,18 @@ export function CheckoutCard({
   useEffect(() => {
     if (!loggedIn || (step !== 'shipping' && step !== 'payment')) return;
     let alive = true;
+    const listStep = step === 'shipping' ? 'kargo listesi' : 'ödeme listesi';
     (step === 'shipping' ? checkout.shippingOptions() : checkout.paymentMethods())
-      .then((loaded) => alive && setOptions(loaded))
-      .catch(() => alive && setOptions(null));
+      .then((loaded) => {
+        if (!alive) return;
+        if (loaded === null) cardFailure(listStep, null);
+        setOptions(loaded);
+      })
+      .catch(() => {
+        if (!alive) return;
+        cardFailure(listStep, null);
+        setOptions(null);
+      });
     return () => {
       alive = false;
     };
@@ -250,8 +266,16 @@ export function CheckoutCard({
     let alive = true;
     checkout
       .orderSummary()
-      .then((loaded) => alive && setOrderSummary(loaded))
-      .catch(() => alive && setOrderSummary(null));
+      .then((loaded) => {
+        if (!alive) return;
+        if (loaded === null) cardFailure('sipariş özeti', null);
+        setOrderSummary(loaded);
+      })
+      .catch(() => {
+        if (!alive) return;
+        cardFailure('sipariş özeti', null);
+        setOrderSummary(null);
+      });
     return () => {
       alive = false;
     };
@@ -263,8 +287,17 @@ export function CheckoutCard({
     let alive = true;
     checkout
       .agreements()
-      .then((loaded) => alive && setAgreements(loaded && loaded.length > 0 ? loaded : null))
-      .catch(() => alive && setAgreements(null));
+      .then((loaded) => {
+        if (!alive) return;
+        const usable = loaded && loaded.length > 0 ? loaded : null;
+        if (usable === null) cardFailure('sözleşmeler', null);
+        setAgreements(usable);
+      })
+      .catch(() => {
+        if (!alive) return;
+        cardFailure('sözleşmeler', null);
+        setAgreements(null);
+      });
     return () => {
       alive = false;
     };
@@ -295,6 +328,10 @@ export function CheckoutCard({
   useEffect(() => {
     setOrderOrdinal(orderOrdinal);
   }, [orderOrdinal]);
+  // H7: her kart yeni bir sipariş denemesi — bu denemenin ilk başarısızlığı konsola yazılır.
+  useEffect(() => {
+    startOrderAttempt();
+  }, []);
   // Oturumdan kilitli gelen kart Özet'ten başlıyorsa kilit kalkar.
   useEffect(() => {
     if (cartLocked && !locked.current) onCartLock?.(false);
@@ -518,6 +555,7 @@ export function CheckoutCard({
         setAddressConfirm(null);
         setAddressChoices(null);
         setSiteFallback(result.message);
+        cardFailure('adres', result.message);
         return;
       }
       isBound = result.ok;
@@ -558,6 +596,7 @@ export function CheckoutCard({
     const result = await run(() => checkout.setShipping(choice.id));
     if (result === null) return;
     if (!result.ok) {
+      cardFailure('kargo seçimi', result.message);
       setNotice({ status: 'error', message: result.message });
       return;
     }
@@ -579,6 +618,7 @@ export function CheckoutCard({
     const result = await run(() => (option ? checkout.setPayment(choice.id, option.id) : checkout.setPayment(choice.id)));
     if (result === null) return;
     if (!result.ok) {
+      cardFailure('ödeme seçimi', result.message);
       setNotice({ status: 'error', message: result.message });
       return;
     }
@@ -661,11 +701,14 @@ export function CheckoutCard({
       const result = await checkout.placeOrder({ paymentId: payment.id, optionId: paymentOption?.id ?? null, lines });
       if (result.status === 'ok') {
         onCartChanged();
-        onOrdered?.({ orderNumber: result.orderNumber, ordersUrl: result.ordersUrl });
+        onOrdered?.({ orderNumber: result.orderNumber, ordersUrl: result.ordersUrl, message: result.message ?? null, bank: result.bank ?? null });
         return;
       }
       failure = { message: result.message, url: result.url ?? orderUrl };
-    } catch {
+      cardFailure('sipariş onayı', result.message);
+    } catch (error) {
+      // H7: beklenmeyen hata da teşhis kaydına (yalnız hatanın türü; içeriği kişisel veri taşıyabilir).
+      cardFailure('sipariş onayı', `istisna: ${error instanceof Error ? error.name : typeof error}`);
       failure = { message: 'Sipariş burada tamamlanamadı; ödeme sayfasında devam edebilirsin.', url: orderUrl };
     } finally {
       setBusy(false);
@@ -1464,7 +1507,9 @@ export function CheckoutCard({
         const chosen = pendingPayment;
         return card(
           <>
-            <div className="tc-flow-note">{chosen.label}: nasıl ödeyeceksin?</div>
+            <div className="tc-flow-note">
+              {chosen.label}: {(chosen.options ?? []).some((option) => option.bank) ? 'hangi hesaba ödeyeceksin?' : 'nasıl ödeyeceksin?'}
+            </div>
             <div className="tc-choice-list" role="list">
               {(chosen.options ?? []).map((option) => (
                 <button
@@ -1571,12 +1616,19 @@ export function CheckoutCard({
                 <dt>Ödeme</dt>
                 <dd>
                   {payment.label}
-                  {paymentOption ? ` · ${paymentOption.label}` : ''}
+                  {paymentOption ? ` · ${paymentOption.label}` : payment.bank ? ` · ${payment.bank.bank}` : ''}
                 </dd>
               </div>
             )}
           </dl>
           {payment?.note && <div className="tc-flow-note">{payment.note}</div>}
+          {/* H6: mağazanın bu yöntem için açıklaması (düz metin) ve havalede seçilen hesap. Yalnız kartta. */}
+          {payment?.description && (
+            <div className="tc-payment-description" aria-label={`${payment.label} açıklaması`}>
+              {payment.description}
+            </div>
+          )}
+          {(paymentOption?.bank ?? payment?.bank) && <BankAccountView account={(paymentOption?.bank ?? payment?.bank)!} />}
           {inChat && summary && summary.lines.length > 0 && (
             <ul className="tc-summary-lines" aria-label="Siparişindeki ürünler">
               {summary.lines.map((line, index) => (
@@ -1691,5 +1743,55 @@ function SummaryRows({ rows, label }: { rows: SummaryRow[]; label: string }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+// H7: kartın başarısız sonu teşhis kaydına (bu denemede adaptör henüz yazmadıysa; adım "kart: …").
+function cardFailure(step: string, message: string | null) {
+  reportOrderFailure(`kart: ${step}`, { httpStatus: null, status: null, message });
+}
+
+// H6: havalede seçilen hesap (mağazanın bilgisi). IBAN kopyalanabilir; pano yoksa metin seçilebilir kalır.
+function BankAccountView({ account }: { account: BankAccount }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    if (!account.iban) return;
+    try {
+      await navigator.clipboard.writeText(account.iban.replace(/\s+/g, ''));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <dl className="tc-review tc-bank" aria-label="Havale hesabı">
+      <div className="tc-review-row">
+        <dt>Banka</dt>
+        <dd>{account.bank}</dd>
+      </div>
+      {account.branch && (
+        <div className="tc-review-row">
+          <dt>Şube</dt>
+          <dd>{account.branch}</dd>
+        </div>
+      )}
+      {account.owner && (
+        <div className="tc-review-row">
+          <dt>Alıcı</dt>
+          <dd>{account.owner}</dd>
+        </div>
+      )}
+      {account.iban && (
+        <div className="tc-review-row">
+          <dt>IBAN</dt>
+          <dd>
+            <span className="tc-iban">{account.iban}</span>{' '}
+            <button type="button" className="tc-link-button" onClick={() => void copy()}>
+              {copied ? 'Kopyalandı' : "IBAN'ı kopyala"}
+            </button>
+          </dd>
+        </div>
+      )}
+    </dl>
   );
 }

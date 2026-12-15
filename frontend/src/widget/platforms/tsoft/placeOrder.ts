@@ -3,7 +3,7 @@ import { flushEventsNow, trackWidgetEvent } from '../../events';
 import { endpointUrl, isRecord, pageLink, statusTextOf, storeRequest } from './common';
 import { trackChatOrder } from './events';
 import { noteTsoftStep, reportTsoftFailure } from './orderDiagnostics';
-import { markOrderSessionStale } from './orderSession';
+import { checkoutTokenOf, markOrderSessionStale } from './orderSession';
 import { syncThemeCart } from './themeCart';
 
 // T-Soft: sohbet içi son onay (2026-11-24; bayrak arkasında, varsayılan KAPALI — WIDGET_IN_CHAT_ORDER). Sıra, temanın
@@ -24,7 +24,7 @@ import { syncThemeCart } from './themeCart';
 
 export const IN_CHAT_PAYMENTS = ['-1', '-3'];
 
-const PLACE_FAILED = 'Sipariş burada tamamlanamadı; ödeme sayfasında devam edebilirsin.';
+export const PLACE_FAILED = 'Sipariş burada tamamlanamadı; ödeme sayfasında devam edebilirsin.';
 const BANK_NEEDED = 'Havale için banka hesabını ödeme sayfasında seçmelisin.';
 
 const AGREEMENTS: { title: string; path: string; permission: string; always: boolean }[] = [
@@ -63,6 +63,24 @@ export function agreementText(body: unknown): string | null {
   return text.length >= 40 ? text : null;
 }
 
+// D2 (2026-12-15, demo mağaza): mağaza açıklama / başarı metinlerini (DECLERATION, SUCCESSDECLERATION) HTML'i kaçışlı
+// saklayabiliyor — etiketler "&lt;p&gt;" ya da noktalı virgülü bozuk "&lt2;p&gt2;" (sohbette "<2;p>2;" göründü), hatta
+// çift kaçışlı ("&amp;lt;"). Tema bu metinleri çözmüyor: başarı sayfası sunucunun step/approve → statusText'ini (hazır
+// HTML) gösterir. Widget metni gerçek HTML'e çevirir: bozuk varlıklar onarılır, kaçışlı etiket varken (en çok iki tur)
+// &lt; &gt; &quot; &#39; &apos; &amp; çözülür. Kaçışsız HTML olduğu gibi kalır.
+export function decodeStoreHtml(raw: string): string {
+  let html = raw.replace(/&(lt|gt|quot|amp|apos|nbsp|#\d+|#x[0-9a-f]+)2;/giu, '&$1;');
+  for (let round = 0; round < 2 && /&(?:amp;)*lt;\s*\/?\s*[a-z]/iu.test(html); round++) {
+    html = html
+      .replace(/&lt;/gu, '<')
+      .replace(/&gt;/gu, '>')
+      .replace(/&quot;/gu, '"')
+      .replace(/&#0*39;|&apos;/gu, "'")
+      .replace(/&amp;/gu, '&');
+  }
+  return html;
+}
+
 export function htmlToText(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   doc.querySelectorAll('script, style, noscript, iframe').forEach((element) => element.remove());
@@ -81,14 +99,27 @@ export function htmlToText(html: string): string {
 // paymentTypes: seçilen kargonun get-payment-types cevabı (adaptörün hafızasında). Temanın kuralı (_order.js →
 // getPayment): alt seçeneği olan yöntemde müşterinin seçimi, yoksa mağazanın varsayılanı (DEFAULT_VALUE == '1') ya da tek
 // seçenek; alt seçeneksiz havalede banka hesabı BANK_LIST'ten (SELECTED == '1' ya da tek hesap). Bulunamazsa ödeme sayfası.
-export async function tsoftPlaceOrder(input: { paymentId: string; optionId: string | null; lines?: OrderLine[] }, paymentTypes: unknown): Promise<PlaceOrderResult> {
+// token (H4): adaptörün hazırladığı sipariş anahtarı (ödeme seçiminden ÖNCEKİ açılıştan ya da seçimler yeniden
+// uygulandıktan sonra); verilmezse eski yol (sayfadaki gizli alan, yoksa ödeme sayfası GET ile).
+export async function tsoftPlaceOrder(
+  input: { paymentId: string; optionId: string | null; lines?: OrderLine[] },
+  paymentTypes: unknown,
+  token: string | null = null,
+): Promise<PlaceOrderResult> {
   const site = (message: string = PLACE_FAILED): PlaceOrderResult => ({ status: 'site', message, url: pageLink('ORDER') });
-  if (!IN_CHAT_PAYMENTS.includes(input.paymentId)) return site();
+  // H7: bu iki çıkış da teşhis kaydına (önceden sessizdi).
+  if (!IN_CHAT_PAYMENTS.includes(input.paymentId)) {
+    reportTsoftFailure('ödeme yöntemi', null);
+    return site();
+  }
 
   const subId = paymentSubId(paymentTypes, input.paymentId, input.optionId);
-  if (subId === null) return site(input.paymentId === '-1' ? BANK_NEEDED : PLACE_FAILED);
+  if (subId === null) {
+    reportTsoftFailure(input.paymentId === '-1' ? 'havale hesabı' : 'ödeme alt seçeneği', null);
+    return site(input.paymentId === '-1' ? BANK_NEEDED : PLACE_FAILED);
+  }
 
-  const csrf = await checkoutToken();
+  const csrf = token ?? (await checkoutToken());
   if (csrf === null) {
     logOrderStepFailure('checkout CSRF', null);
     return site();
@@ -163,6 +194,8 @@ export function paymentSubId(paymentTypes: unknown, paymentId: string, optionId:
   if (options.length === 0) {
     if (paymentId !== '-1') return '';
     const banks = isRecord(paymentTypes) && Array.isArray(paymentTypes.BANK_LIST) ? paymentTypes.BANK_LIST.filter(isRecord) : [];
+    // H4: müşterinin kartta seçtiği hesap (birden çok hesap); listede yoksa gönderilmez.
+    if (optionId !== null) return banks.some((item) => String(item.ID ?? '') === optionId) ? optionId : null;
     const bank = banks.find((item) => String(item.SELECTED ?? '') === '1') ?? (banks.length === 1 ? banks[0] : undefined);
     return bank && bank.ID !== undefined && bank.ID !== null ? String(bank.ID) : null;
   }
@@ -195,11 +228,13 @@ async function checkoutToken(): Promise<string | null> {
   const orderPath = pageLink('ORDER');
   if (orderPath === null) return null;
   const response = await storeRequest('GET', orderPath);
-  if (response === null || response.httpStatus >= 400 || typeof response.body !== 'string') return null;
-  const doc = new DOMParser().parseFromString(response.body, 'text/html');
-  const input = doc.querySelector('#checkoutCSRFToken');
-  const value = input?.getAttribute('value')?.trim();
-  return value ? value : null;
+  if (response === null || response.httpStatus >= 400) return null;
+  return checkoutTokenOf(response.body);
+}
+
+// Sayfadaki gizli alan (müşteri ödeme sayfasındaysa).
+export function pageCheckoutToken(): string | null {
+  return document.querySelector<HTMLInputElement>('#checkoutCSRFToken')?.value?.trim() || null;
 }
 
 function failureText(body: unknown): string {

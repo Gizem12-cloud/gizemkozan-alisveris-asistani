@@ -58,13 +58,21 @@ export type Address = {
   phone: string | null;
 };
 
-// Ödeme yönteminin alt seçeneği (ör. kapıda ödemede nakit / kart). preselected: mağazanın varsayılanı.
-export type ChoiceOption = { id: string; label: string; preselected?: boolean };
+// Havale / EFT'de mağazanın banka hesabı (2026-12-15, H4 / H6): mağazanın bilgisi (müşterinin değil); kartta gösterilir,
+// IBAN kopyalanabilir.
+export type BankAccount = { bank: string; branch: string | null; owner: string | null; iban: string | null; accountNumber: string | null; currency: string | null };
+
+// Ödeme yönteminin alt seçeneği (ör. kapıda ödemede nakit / kart; havalede banka hesabı). preselected: mağazanın varsayılanı.
+export type ChoiceOption = { id: string; label: string; preselected?: boolean; bank?: BankAccount };
 
 // Kargo firması ya da ödeme yöntemi. preselected: mağazanın varsayılanı / seçili olanı. note: seçilince gösterilecek not
 // (ör. kartla ödemede "Kart bilgilerini güvenli ödeme sayfasında gireceksin"). options: alt seçenekler (en az 2 varsa;
 // müşteri birini seçer, seçim mağazanın ödeme sayfasına seçili gider). inChatOrder: bu ödeme yöntemiyle sipariş sohbette
 // onaylanabilir (havale / EFT, kapıda ödeme); kartla / ödeme kuruluşuyla ödenenlerde ASLA (ödeme sayfası).
+// bank (H4): kendiliğinden seçilen banka hesabı (tek hesap ya da mağazanın seçili hesabı); birden çok hesapta options.
+// description (H6): mağazanın bu yöntem için sayfada gösterdiği açıklama, düz metin (havalede tutar / adımlar / not,
+// kapıda ödemede hizmet bedeli). Müşterinin adını taşıyabilir: YALNIZ kartta gösterilir — mesaja, oturuma, backend'e,
+// modele, konsola yazılmaz.
 export type Choice = {
   id: string;
   label: string;
@@ -73,6 +81,8 @@ export type Choice = {
   preselected?: boolean;
   options?: ChoiceOption[];
   inChatOrder?: boolean;
+  bank?: BankAccount;
+  description?: string;
 };
 
 // Liste + mağazanın mesajı (ör. "Bu adrese kargo gönderimi yok").
@@ -99,9 +109,14 @@ export type Agreement = { title: string; text: string };
 
 // Sohbet içi son onayın sonucu. ok: sipariş oluştu (numara mağazanın cevabından; okunamazsa null). site: sohbette
 // tamamlanamadı (oturum, stok, banka seçimi, SMS onayı…) — müşteri mağazanın ödeme sayfasına yönlendirilir.
+// H5 (2026-12-15): message — mağazanın sipariş sonrası metni (adsız, düz metin; okunamazsa null → widget'ın kendi
+// mesajı); bank — havalede seçilen hesap (mesajın altında IBAN + "açıklamaya sipariş numarası" hatırlatması).
 export type PlaceOrderResult =
-  | { status: 'ok'; orderNumber: string | null; ordersUrl: string | null }
+  | { status: 'ok'; orderNumber: string | null; ordersUrl: string | null; message?: string | null; bank?: BankAccount | null }
   | { status: 'site'; message: string; url: string | null };
+
+// H5: sipariş ödeme sayfasında verildi ve müşteri başarı sayfasında (platformun onay kancası).
+export type OrderSuccess = { orderNumber: string | null; message: string | null; bank: BankAccount | null; ordersUrl: string | null };
 
 // Adres formu (platformun formundan). kind: 'city' / 'town' / 'district' bölge açılır listeleri (üst bölgeye göre
 // dolar; liste boşsa yazı alanı), 'list' sabit bir listeden seçim (ör. vergi dairesi).
@@ -173,4 +188,6 @@ export interface CheckoutAdapter {
   // lines (gün işi G7b): sipariş öncesi sepet satırları (Özet'te okunan; ödeme seçilince sepet kilitli) — platform
   // sipariş olaylarını bunlarla gönderir. Mağazaya gitmez.
   placeOrder?(input: { paymentId: string; optionId: string | null; lines?: OrderLine[] }): Promise<PlaceOrderResult>;
+  // H5: siparişin başarı sayfasında (ödeme sayfasından verilen sipariş) sonuç bir kez bildirilir; dönüş aboneliği bırakır.
+  watchOrderSuccess?(onSuccess: (result: OrderSuccess) => void): () => void;
 }

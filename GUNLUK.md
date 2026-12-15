@@ -1433,3 +1433,60 @@ Gizem'in demo mağaza kanıtlarıyla üç hata; sıra S0 → H3 → H2 (teşhis 
 ### SON
 - PHPUnit 652/652 (7617) intent ve legacy, Vitest 548/548, tsc / lint temiz, geliştirme YANLIŞ 2 · 147/152 · 3 (yeni 7 cümle doğru), sınav YANLIŞ 1 · 29/34 · 4, hız 3,14.
 - Widget build 416,22 kB (gzip 125,13 kB); `/api/widget/widget.js` 200 yerel ve ngrok (aynı ETag, yeni teşhis satırı içinde). Elle kontrol Gizem'de.
+
+## Sipariş akışı — tur 2: H4, H7, H6, H5, H8 (2026-12-15)
+
+Gizem'in elle test kanıtları (K1 havale başarısız, K2 ödeme açıklamaları, K3 teşhis satırı yok, K4 başarı sayfasında mesaj yok, K5 iyzico STATUS false, K6 "kışlık ürün öner"). Sıra S0 → H4 → H7 → H6 → H5 → H8 → SON, geri alınan aşama yok. Anlık görüntüler `~/desktop/projeler/siparis-yedek/asama-<ad>/` (0b, H4, H7, H6, H5, H8, SON), ölçümler `siparis-yedek/tur2/` (`taban.txt`, `olc-H4…H5.txt`, `son.txt`, `olc-SON-fe.txt`). Tema JS'i yalnız GET (block/_order.js ve sayfanın diğer betikleri; tema konsolu ezmiyor). Kararlar KARARLAR.md → "Sipariş akışı — tur 2". Test dosyalarını iş tanımı ("testle kilitle") gereği Claude yazdı; fikstürler uydurma.
+
+### S0 / TABAN
+- Git temiz (680de77), " 2" kopyası yok. PHPUnit 652/652 (7617) iki yolla, Vitest 548, tsc / lint temiz, geliştirme YANLIŞ 2 · 147/152 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 1,32.
+
+### H4 — havale
+- `checkout.ts`: `parsePaymentList` STATUS false türleri atlar; `bankAccounts` / `defaultBank` / `bankOptions`; havalede birden çok hesap ve seçili yoksa hesap seçenekleri. Adaptörde `placeOrder`: anahtar `pageCheckoutToken()` → `session.token()` → tazele + `reapplySelections` (get-payment-types → setPaymentTitleFromTab → get-summary; özetteki ödeme farklıysa dur). `orderSession.ts`: tazelemenin anahtarı saklanır (`checkoutTokenOf`). `placeOrder.ts`: `tsoftPlaceOrder(input, types, token)`, `paymentSubId` yalnız BANK_LIST kimliği.
+- İlk denemede `tsoftPlaceOrder.test.ts` "alt seçenek / banka" kırmızı (sıkı yeniden uygulama sahtelenmemiş isteği hata sayıyordu) → temadaki gibi ara cevaplar yok sayıldı; beklenti değişmedi.
+- Test `h4HavaleOrder.test.tsx` (8; eski kodda 7 kırmızı) + `support/tsoftOrderStore.tsx`. Vitest 556, build 418,67 kB.
+
+### H7 — teşhis satırı
+- `orderDiagnostics.startOrderAttempt` (kart açılınca); `CheckoutCard.cardFailure` (modül düzeyinde — bileşen içindeyken React Compiler lint'i çekiliyordu, 5 "unused eslint-disable" uyarısı); `tsoftPlaceOrder` erken çıkışları.
+- Test `h7OrderDiagnostics.test.tsx` (6; H4 kodunda 5 kırmızı). Vitest 562, build 419,40 kB.
+
+### H6 — ödeme açıklaması
+- `paymentDescription` (htmlToText, 1200 karakter), `Choice.description` / `bank`; kartın son adımında `.tc-payment-description` ve `BankAccountView` (IBAN'ı kopyala). CSS `.tc-payment-description`, `.tc-bank`, `.tc-iban`.
+- Test `h6PaymentDescription.test.tsx` (4). Vitest 566, build 421,09 kB.
+
+### H5 — başarı mesajı
+- Yeni `platforms/tsoft/orderSuccess.ts`: `tsoftSuccessText`, `markSuccessShown`, `watchTsoftOrderSuccess`, `approvedOrder`, `bankAccountOf`. `checkout.ts` `orderSuccessExtras` (sohbetten sipariş; son özetteki toplam) ve `watchOrderSuccess`; `types.ts` `PlaceOrderResult.message / bank`, `OrderSuccess`; `useFlows.orderSuccessText` + başarı sayfası aboneliği.
+- Test `h5OrderSuccessMessage.test.tsx` (7). Vitest 573, build 424,98 kB. SON'da `PAYMENT`'ta metin yoksa ödeme listesinden aynı kimlikli kayda düşme eklendi (425,03 kB).
+
+### H8 — "kışlık ürün öner" (teşhis)
+- Mağaza 2: kapı b, eşik 0,45; Örnek Ürün 1 0,4896 · 8 0,4756 · 7 0,4713 · Polar Ceket 0,4709 (hepsi kelime puanı 0). "kışlık bir şey öner" → Polar Ceket 0,5323 ilk; "kışın sıcak tutan bir şey" → Polar Ceket, Kapüşonlu Mont. Mağaza 1 (Örnek Ürünler yok) → Polar Ceket ilk.
+- Gömme metni "ad. kategori. marka." (açıklamalar boş); gömmeler 2026-12-01 03:26, indeksleyici 809662c'den beri aynı; 745bc74'teki tek arama değişikliği eşitlikte `product_id` sırası. Regresyon değil, kod değişmedi.
+- Geliştirme seti 152 → 156 (yalnız sona ekleme; yedek `tur2/gelistirme-H8-oncesi.json`). Mağaza 2'de geçici dosyayla: "kışlık ürün öner", "kışlık ürünler" YANLIŞ; diğer 3 doğru (geçici dosya silindi). SONRA → Typesense notu.
+
+### SON
+- PHPUnit 652/652 (7617) intent ve legacy, Vitest 573/573, tsc / lint temiz, geliştirme YANLIŞ 2 · 151/156 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 1,30.
+- Widget build 425,03 kB (gzip 127,78 kB); `/api/widget/widget.js` 200 yerel ve ngrok (aynı ETag). Elle kontrol ve panel iptalleri Gizem'de.
+
+## Sipariş akışı — tur 3: D1, D2, onaylı davranışlar (2026-12-15)
+
+Gizem'in elle testi: havale ile sohbetten sipariş başarılı (TS151217), hesap ve IBAN satırları doğru; iki sorun. Kararlar KARARLAR.md → "Sipariş akışı — tur 3". Test dosyalarını iş tanımı ("testle kilitle") gereği Claude yazdı; fikstürler uydurma.
+
+### S0
+- Git temiz değildi (680de77 + tur 2'nin commit'lenmemiş işi). Kod dosyaları `asama-SON` görüntüsüyle birebir aynı (cmp), fark yalnız görüntüden sonra yazılan STATE / GUNLUK → yabancı değişiklik yok, devam edildi. " 2" kopyası yok. TABAN = tur 2 SON (o ölçümden beri kod değişmedi).
+
+### D1 — iyzico
+- `checkout.ts`: `paymentDisabled` ve STATUS süzgeci kaldırıldı (tema da süzmüyor; block/_order.js 1042: iyzico REF.CODE 5 + STATUS false ise seçilince hata metni).
+- `h4HavaleOrder.test.tsx`: tur 2'nin "STATUS false listelenmez" testi D1 talimatıyla tersine çevrildi ("… de listelenir"). Yeni `korunanDavranislar.test.tsx` (4): iyzico → ödeme sayfası, kapıda, havale, sepet kilidi yok.
+
+### D2 — kaçışlı mağaza metni
+- Sohbette görünen "<2;p>2;Sayın <2;strong>2;…" → ham metinde "&lt2;" (noktalı virgülü bozuk varlık; HTML "&lt"yi noktalı virgülsüz de çözüyor). Tema SUCCESSDECLERATION'ı kullanmıyor (başarı sayfası step/approve → statusText). Ham metin canlıda okunamadı (giriş gerekiyor; misafir GET 302).
+- `placeOrder.ts` `decodeStoreHtml`; `orderSuccess.ts` önce çözme, hitap kuralı tırnaklı biçim, "tıkla…" bağlantıları atılır, boş tırnak, ilk harf büyük; `checkout.ts` `paymentDescription` aynı çözüm.
+- `h5OrderSuccessMessage.test.tsx`: tur 2'de yazılan bir beklenti küçük harften büyük harfe ("Siparişiniz (TS900002) …") — D2'nin istediği sonuç.
+- Yeni `d2StoreHtmlText.test.tsx` (9); tur 2 kodunda 8'i kırmızı. Vitest 586, build 425,62 kB.
+
+### Onaylı davranışlar
+- STATE → "Korunacak davranışlar": kural satırı + 6 madde (D1, kapıda, havale, set-address öncesi tazeleme, başarı sayfasında yeni kart Özet'ten, sepet kilidi yok). Hafızaya da kural yazıldı.
+
+### SON
+- PHPUnit 652/652 (7617) intent ve legacy, Vitest 586/586, tsc / lint temiz, geliştirme YANLIŞ 2 · 151/156 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 3,15 (tekrar 3,18; ortam — backend değişmedi).
+- Widget build 425,62 kB (gzip 128,14 kB); widget.js 200 yerel ve ngrok (aynı ETag).

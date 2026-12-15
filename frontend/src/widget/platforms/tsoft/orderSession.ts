@@ -30,20 +30,26 @@ export function markOrderSessionStale(): void {
   changes++;
 }
 
-export type OrderSessionTracker = { stale: () => boolean; refresh: () => Promise<void> };
+// token (2026-12-15, H4): son tazelemede ödeme sayfasından okunan sipariş anahtarı (#checkoutCSRFToken) — o açılıştan
+// sonra sepet değişmediyse. Tema anahtarı sayfa açılışında alır ve adres / kargo / ödeme seçimi o açılışın üstüne
+// yapılır; widget anahtar için ödeme seçildikten SONRA /order'ı yeniden açarsa mağaza süreci yeniden kurar ve ödeme
+// seçimi sıfırlanır (demo: özette PAYMENT {ID: 0}). Değer yalnız hafızada; yalnız order-v5/checkout'a gider.
+export type OrderSessionTracker = { stale: () => boolean; refresh: () => Promise<void>; token: () => string | null };
 
 // Adaptör başına: oluşturulduktan / son tazelemeden sonra sepet değiştiyse ya da sayfa siparişin başarı sayfasıysa (süreç
 // tamamlandı; sayfadaki ilk set-address'ten önce bir kez) bayat.
 export function orderSessionTracker(): OrderSessionTracker {
   let seen = changes;
   let refreshedHere = false;
+  let token: string | null = null;
   return {
     stale: () => changes !== seen || (!refreshedHere && isTsoftOrderSuccessPage()),
     refresh: async () => {
       seen = changes;
       refreshedHere = true;
-      await refreshOrderSession();
+      token = await refreshOrderSession();
     },
+    token: () => (refreshedHere && changes === seen ? token : null),
   };
 }
 
@@ -58,13 +64,18 @@ export function asksPageRefresh(response: StoreResponse | null): boolean {
 }
 
 // Temanın sayfa açılışı: /order (sunucu süreci kurar) → get-summary → get-address-list. Başarısız olsa da devam edilir
-// (set-address'in kendi cevabı belirleyicidir); başarısız adım teşhis kaydına girer.
-export async function refreshOrderSession(): Promise<void> {
+// (set-address'in kendi cevabı belirleyicidir); başarısız adım teşhis kaydına girer. Dönüş: sayfanın sipariş anahtarı
+// (okunamazsa null); HTML'in geri kalanı kullanılmaz.
+export async function refreshOrderSession(): Promise<string | null> {
   const orderPath = pageLink('ORDER');
+  let token: string | null = null;
   if (orderPath !== null) {
     const page = await storeRequest('GET', orderPath);
     if (page === null || page.httpStatus >= 400) reportTsoftFailure('order sayfası', page);
-    else noteTsoftStep('order sayfası');
+    else {
+      noteTsoftStep('order sayfası');
+      token = checkoutTokenOf(page.body);
+    }
   }
   for (const [key, path, step] of [
     ['ORDER_GET_SUMMARY', '/srv/service/order-v5/get-summary/', 'get-summary'],
@@ -73,5 +84,18 @@ export async function refreshOrderSession(): Promise<void> {
     const response = await storeRequest('GET', endpointUrl(key, path));
     if (response === null || response.httpStatus >= 400) reportTsoftFailure(step, response);
     else noteTsoftStep(step);
+  }
+  return token;
+}
+
+// Ödeme sayfasının HTML'inden gizli sipariş anahtarı.
+export function checkoutTokenOf(html: unknown): string | null {
+  if (typeof html !== 'string') return null;
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const value = doc.querySelector('#checkoutCSRFToken')?.getAttribute('value')?.trim();
+    return value ? value : null;
+  } catch {
+    return null;
   }
 }

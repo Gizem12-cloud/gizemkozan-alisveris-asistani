@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetSta
 import { accountAdapterFor } from '../account/adapters';
 import type { CartAdapter } from '../cart/types';
 import { checkoutAdapterFor } from '../checkout/adapters';
+import type { OrderSuccess } from '../checkout/types';
 import type { WidgetConfig } from '../config';
 import { newMessageId } from '../messageId';
 import type { WidgetAction, WidgetMessage } from '../types';
@@ -246,7 +247,17 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
 
   // Sohbet içi son onayla sipariş oluştu: kart kalıcı olarak kapanır, tek mesaj (sipariş numarası + "Siparişlerim").
   // Numara mesajda kalır (oturumdaki diğer mesajlar gibi; bizim backend'e, modele, olaylara gitmez).
-  function orderedCheckout(id: string, result: { orderNumber: string | null; ordersUrl: string | null }) {
+  // H5: sipariş ödeme sayfasında verildi ve müşteri başarı sayfasında — platformun onay kancasından bir kez (aynı sipariş
+  // yenilemede tekrar gösterilmez; işaret platformda). Mesaj yalnız widget'ta.
+  useEffect(() => {
+    if (!checkout?.watchOrderSuccess) return;
+    return checkout.watchOrderSuccess((result) =>
+      append({ role: 'assistant', content: orderSuccessText(result), ...(result.ordersUrl ? { link: { label: 'Siparişlerim', url: result.ordersUrl } } : {}) }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkout]);
+
+  function orderedCheckout(id: string, result: OrderSuccess) {
     setMessages((prev) => {
       const target = prev.find((m) => m.id === id);
       const flow = target?.flow;
@@ -256,7 +267,7 @@ export function useFlows({ config, open, messages, setMessages, platform, setPla
         ...updated,
         withId({
           role: 'assistant',
-          content: orderedText(result.orderNumber),
+          content: orderSuccessText(result),
           ...(result.ordersUrl ? { link: { label: 'Siparişlerim', url: result.ordersUrl } } : {}),
         }),
       ];
@@ -611,6 +622,22 @@ export function orderedText(orderNumber: string | null): string {
   return orderNumber
     ? `Siparişin alındı, teşekkürler! Sipariş numaran: ${orderNumber}. Durumunu "Siparişlerim" sayfasından takip edebilirsin.`
     : 'Siparişin alındı, teşekkürler! Durumunu "Siparişlerim" sayfasından takip edebilirsin.';
+}
+
+// H5: mağazanın sipariş sonrası metni (adsız; yoksa bugünkü mesaj); havalede altında hesap ve açıklama hatırlatması.
+export function orderSuccessText(result: Pick<OrderSuccess, 'orderNumber' | 'message' | 'bank'>): string {
+  const base = result.message ?? orderedText(result.orderNumber);
+  const bank = result.bank;
+  if (!bank) return base;
+  const lines = [
+    `Havale hesabı: ${[bank.bank, bank.branch].filter(Boolean).join(' · ')}`,
+    bank.owner ? `Alıcı: ${bank.owner}` : null,
+    bank.iban ? `IBAN: ${bank.iban}` : null,
+    result.orderNumber
+      ? `Ödemenin açıklamasına sipariş numaranı (${result.orderNumber}) yazmayı unutma.`
+      : 'Ödemenin açıklamasına sipariş numaranı yazmayı unutma.',
+  ];
+  return `${base}\n\n${lines.filter(Boolean).join('\n')}`;
 }
 
 function withId(message: Omit<WidgetMessage, 'id'> & { id?: string }): WidgetMessage {

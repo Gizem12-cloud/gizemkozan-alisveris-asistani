@@ -10,6 +10,11 @@ import { maskKnownPersonalData, maskPersonalData } from '../personalData';
 //
 // Gün işi G7b'nin satırı ("[tsoftchat] sipariş adımı başarısız: …", console.warn) olduğu gibi kalır; bu satır ayrı
 // (console.error) yazılır.
+//
+// 2026-12-15 (H7, Gizem: "her başarısız yol yazar"): "bir kez" artık SİPARİŞ DENEMESİ başına — her sipariş kartı
+// açılınca (startOrderAttempt) yeniden yazılabilir; aynı denemede ilk başarısızlık yazılır (sonrakiler çoğu zaman onun
+// sonucu). Kartın kendi "tamamlanamadı / ödeme sayfasında devam et" sonları da (adaptör yazmadıysa) satır yazar
+// (reportOrderFailure, adım "kart: …"); kartın beklenmeyen hatası adım "kart: sipariş onayı", mesaj "istisna: <tür>".
 
 export type OrderFailure = { httpStatus: number | null; status: string | null; message: string | null };
 
@@ -18,6 +23,11 @@ const MAX_MESSAGE = 160;
 let logged = false;
 let previousStep: string | null = null;
 let ordinal = 1;
+
+// Sipariş kartı açıldı: yeni deneme (bu denemenin ilk başarısızlığı yazılır).
+export function startOrderAttempt(): void {
+  logged = false;
+}
 
 // Kart açılınca: bu sohbette kaçıncı sipariş hazırlığı (tamamlanmış kartlar + 1).
 export function setOrderOrdinal(value: number): void {

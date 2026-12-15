@@ -2,6 +2,7 @@ import type {
   Address,
   AddressField,
   AddressValues,
+  BankAccount,
   CheckoutAdapter,
   CheckoutNotice,
   CheckoutSummary,
@@ -19,8 +20,9 @@ import { rememberKnownAddress } from '../../personalData';
 import { endpointUrl, fieldOf, isCaptchaField, isRecord, pageLink, phoneDigits, readGlobal, statusTextOf, storeRequest, type StoreResponse } from './common';
 import { noteTsoftStep, reportTsoftFailure } from './orderDiagnostics';
 import { asksPageRefresh, markOrderSessionStale, orderSessionTracker } from './orderSession';
+import { bankAccountOf, markSuccessShown, tsoftSuccessText, watchTsoftOrderSuccess } from './orderSuccess';
 import { isTsoftOrderPage, rememberPaymentOption } from './paymentOption';
-import { IN_CHAT_PAYMENTS, logOrderStepFailure, tsoftAgreements, tsoftPlaceOrder } from './placeOrder';
+import { decodeStoreHtml, htmlToText, IN_CHAT_PAYMENTS, logOrderStepFailure, pageCheckoutToken, PLACE_FAILED, tsoftAgreements, tsoftPlaceOrder } from './placeOrder';
 
 // T-Soft sipariş hazırlığı. Uçlar ve alanlar temanın kendi JS'inden ve Gizem'in konsol çıktılarından (K1-K3, K5;
 // 2026-11-23): ödeme sayfası block/_order.js — setAddress, getCargoList, getPayment, setPayment, getSummary, saveAddress.
@@ -104,6 +106,10 @@ const CHECKBOXES = ['is_company_active', 'nationality'];
 export function createTsoftCheckout(): CheckoutAdapter {
   // Seçilen kargonun ödeme yöntemleri (get-payment-types cevabı; kişisel veri yok). Sadece hafızada.
   let paymentTypes: unknown = null;
+  // Seçilen kargo (H4: ödeme sayfası yeniden açılırsa seçimler temanın sırasıyla yeniden uygulanır).
+  let cargoId: string | null = null;
+  // H5: mağazanın son sipariş özetindeki genel toplam (başarı metninin %TOPLAM_FIYAT%'ı; sipariş öncesi tutar).
+  let lastTotal: number | null = null;
   // H2: mağazanın sipariş süreci bayat mı / tazeleme (orderSession.ts).
   const session = orderSessionTracker();
 
@@ -187,6 +193,7 @@ export function createTsoftCheckout(): CheckoutAdapter {
         return { ok: false, message: STEP_FAILED };
       }
       paymentTypes = response.body;
+      cargoId = id;
       rememberCargo(id);
       return { ok: true };
     },
@@ -200,15 +207,18 @@ export function createTsoftCheckout(): CheckoutAdapter {
       // Tema cevaba bakmıyor; HTTP hatası ya da açık bir status 0 başarısızlık.
       const result = stepResult(response, (body) => !(isRecord(body) && 'status' in body && Number(body.status) === 0));
       track('setPaymentTitleFromTab', response, () => result.ok);
-      // Alt seçenek (ör. kapıda nakit / kart) ödeme sayfasına taşınır; seçilmediyse eski taşıma silinir.
-      rememberPaymentOption(result.ok && optionId ? { payment: id, option: optionId } : null);
+      // Alt seçenek (ör. kapıda nakit / kart) ödeme sayfasına taşınır; seçilmediyse eski taşıma silinir. Havalede banka
+      // hesabı temanın alt seçeneği değil (BANK_LIST) — taşınmaz.
+      rememberPaymentOption(result.ok && optionId && id !== '-1' ? { payment: id, option: optionId } : null);
       return result;
     },
 
     async orderSummary() {
       const response = await storeRequest('GET', endpointUrl('ORDER_GET_SUMMARY', '/srv/service/order-v5/get-summary/'));
       track('get-summary', response, (body) => isRecord(body) && !(body.status !== undefined && Number(body.status) === 0));
-      return response === null ? null : parseOrderSummary(response.body);
+      const parsed = response === null ? null : parseOrderSummary(response.body);
+      lastTotal = parsed?.rows.find((row) => row.kind === 'total')?.amount ?? lastTotal;
+      return parsed;
     },
 
     async addressSchema() {
@@ -257,7 +267,31 @@ export function createTsoftCheckout(): CheckoutAdapter {
 
     agreements: () => tsoftAgreements(),
     // Seçilen kargonun ödeme yöntemleri (alt seçenek / banka hesabı için) hafızadan.
-    placeOrder: (input) => tsoftPlaceOrder(input, paymentTypes),
+    // H4 (2026-12-15): sipariş anahtarı temanın sırasıyla — sayfadaki gizli alan, yoksa ödeme seçiminden ÖNCEKİ
+    // açılışın (tazeleme) anahtarı; ikisi de yoksa ödeme sayfası açılır (mağaza süreci yeniden kurar, ödeme seçimi
+    // sıfırlanır) ve temanın açılış sonrası sırası yeniden uygulanır: get-payment-types/{kargo} → setPaymentTitleFromTab
+    // /{yöntem} → get-summary. Özet seçilen yöntemi göstermiyorsa sipariş verilmez (ödeme sayfası).
+    placeOrder: async (input) => {
+      if (!IN_CHAT_PAYMENTS.includes(input.paymentId)) return tsoftPlaceOrder(input, paymentTypes);
+      let token = pageCheckoutToken() ?? session.token();
+      if (token === null) {
+        await session.refresh();
+        token = session.token();
+        if (token === null) {
+          logOrderStepFailure('checkout CSRF', null);
+          return { status: 'site', message: PLACE_FAILED, url: pageLink('ORDER') };
+        }
+        const reapplied = await reapplySelections(cargoId, input.paymentId);
+        if ('step' in reapplied) {
+          logOrderStepFailure(reapplied.step, reapplied.response);
+          return { status: 'site', message: PLACE_FAILED, url: pageLink('ORDER') };
+        }
+        if (reapplied.types !== null) paymentTypes = reapplied.types;
+      }
+      const result = await tsoftPlaceOrder(input, paymentTypes, token);
+      return result.status === 'ok' ? { ...result, ...orderSuccessExtras(paymentTypes, input, result.orderNumber, lastTotal) } : result;
+    },
+    watchOrderSuccess: (onSuccess) => watchTsoftOrderSuccess(onSuccess),
 
     orderUrl: () => pageLink('ORDER'),
     // K5: üyenin "Adreslerim" sayfası.
@@ -290,6 +324,46 @@ export function parseAddressValues(body: unknown): AddressValues | null {
   }
 
   return Object.keys(values).some((name) => !['country_code', ...CHECKBOXES].includes(name)) ? values : null;
+}
+
+// H5: sohbetten verilen siparişin başarı metni (seçilen yöntemin SUCCESSDECLERATION'ı) ve havalede seçilen hesap. Aynı
+// sipariş başarı sayfasında bir daha gösterilmesin diye işaretlenir.
+function orderSuccessExtras(
+  paymentTypes: unknown,
+  input: { paymentId: string; optionId: string | null },
+  orderNumber: string | null,
+  total: number | null,
+): { message: string | null; bank: BankAccount | null } {
+  const list = isRecord(paymentTypes) && Array.isArray(paymentTypes.PAYMENT_LIST) ? paymentTypes.PAYMENT_LIST.filter(isRecord) : [];
+  const payment = list.find((item) => text(item.ID) === input.paymentId);
+  const banks = isRecord(paymentTypes) ? bankAccounts(paymentTypes.BANK_LIST) : [];
+  const bank = input.paymentId === '-1' ? (banks.find((item) => item.id === input.optionId) ?? defaultBank(banks))?.account ?? null : null;
+  if (orderNumber !== null) markSuccessShown(orderNumber);
+  const message = payment ? tsoftSuccessText(payment.SUCCESSDECLERATION, { orderNumber, total, currency: bank?.currency ?? null }) : null;
+  return { message, bank };
+}
+
+// H4: ödeme sayfası yeniden açıldıktan sonra temanın sırası (_order.js → getPayment(kargo) → setPayment → getSummary).
+// Tema bu isteklerin cevabına bakmaz (hata konsola); widget de ara adım hatasında durmaz (teşhis kaydına girer, karar
+// mağazanın checkout cevabında). Durduran tek durum: özet okunuyor ve BAŞKA bir ödeme yöntemi gösteriyor.
+async function reapplySelections(
+  cargoId: string | null,
+  paymentId: string,
+): Promise<{ types: unknown } | { step: string; response: StoreResponse | null }> {
+  let types: unknown = null;
+  if (cargoId !== null) {
+    const response = await storeRequest('GET', endpointUrl('ORDER_GET_PAYMENT_TYPE', '/srv/service/order-v5/get-payment-types/', encodeURIComponent(cargoId)));
+    const ok = response !== null && response.httpStatus < 400 && isRecord(response.body) && Array.isArray(response.body.PAYMENT_LIST);
+    track('get-payment-types', response, () => ok);
+    if (ok) types = response.body;
+  }
+  const set = await storeRequest('GET', endpointUrl('ORDER_SET_PAYMENT_TYPE', '/srv/service/order-v5/setPaymentTitleFromTab/', encodeURIComponent(paymentId)));
+  track('setPaymentTitleFromTab', set, (body) => !(isRecord(body) && 'status' in body && Number(body.status) === 0));
+  const summary = await storeRequest('GET', endpointUrl('ORDER_GET_SUMMARY', '/srv/service/order-v5/get-summary/'));
+  const selected = summary !== null && isRecord(summary.body) && isRecord(summary.body.PAYMENT) ? text(summary.body.PAYMENT.ID) : null;
+  if (selected !== null && selected !== paymentId) return { step: 'ödeme seçimi', response: summary };
+  track('get-summary', summary, (body) => isRecord(body));
+  return { types };
 }
 
 // Sipariş adımının teşhis kaydı (orderDiagnostics): başarılıysa "önceki adım" olarak not edilir, değilse konsola (sayfa
@@ -337,22 +411,33 @@ export function parseCargoList(body: unknown): ChoiceList | null {
   return { choices, message: messages.length > 0 ? messages.map((m) => m.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).join(' ') : null };
 }
 
-// _order.js → getPayment: PAYMENT_LIST [{ID, NAME, PAYMENTTYPE, SERVICEAMOUNTRAW, …}], SELECTED_PAYMENT_TYPE {id}.
+// _order.js → getPayment: PAYMENT_LIST [{ID, NAME, PAYMENTTYPE, SERVICEAMOUNTRAW, STATUS, …}], SELECTED_PAYMENT_TYPE {id},
+// BANK_LIST [{ID, NAME, BRANCH, ACCOUNT_OWNER, ACCOUNT_NUMBER, IBAN, CURRENCY, SELECTED}].
+// 2026-12-15 (H4, Gizem): mağazanın kapalı bildirdiği yöntem (STATUS false — ör. iyzico "Geçersiz imza") sunulmaz.
+// Havalede (-1) banka hesabı temanın kuralıyla: SELECTED == '1' olan ya da tek hesap kendiliğinden seçilir (bank);
+// birden çok hesap ve seçili yoksa müşteri seçer (options; seçim siparişte paymentSubId olarak gider).
 export function parsePaymentList(body: unknown): ChoiceList | null {
   if (!isRecord(body) || !Array.isArray(body.PAYMENT_LIST)) return null;
 
   const selectedId = isRecord(body.SELECTED_PAYMENT_TYPE) ? text(body.SELECTED_PAYMENT_TYPE.id) : null;
+  const banks = bankAccounts(body.BANK_LIST);
   const choices = body.PAYMENT_LIST.flatMap((payment, index): Choice[] => {
     if (!isRecord(payment)) return [];
     const id = text(payment.ID);
     if (id === null) return [];
+    // D1 (2026-12-15, Gizem): kart ödeme sayfasındaki türlerin aynısını gösterir — STATUS false (ör. iyzico "Geçersiz
+    // imza") da; tema da gösterir, hatayı kendi sayfasında verir. Sohbette onaylanamayan tür seçilince son adımda
+    // [Siparişi tamamla] ödeme sayfasına gönderir (Korunacak davranışlar).
 
     const label = text(payment.NAME ?? payment.TITLE) ?? `Ödeme yöntemi ${index + 1}`;
     // SERVICEAMOUNTRAW: eksi → indirim (havale), artı → hizmet bedeli (kapıda ödeme).
     const fee = money(payment.SERVICEAMOUNTRAW);
     const detail = fee !== null && fee < 0 ? `${formatPrice(-fee)} indirim` : fee !== null && fee > 0 ? `+${formatPrice(fee)} hizmet bedeli` : null;
     const note = CHAT_PAYMENTS.includes(id) ? undefined : CARD_PAYMENTS.includes(id) || /iyzico|stripe|paytr|kart|card/i.test(String(payment.PAYMENTTYPE ?? '')) ? CARD_NOTE : SITE_NOTE;
-    const options = paymentOptions(payment.OPTIONS);
+    const options = paymentOptions(payment.OPTIONS) ?? (id === '-1' ? bankOptions(banks) : null);
+    const bank = id === '-1' && !options ? defaultBank(banks) : null;
+    // H6: mağazanın açıklaması yalnız sohbette onaylanabilen yöntemlerde (kart / ödeme kuruluşu açıklamaları betik).
+    const description = CHAT_PAYMENTS.includes(id) ? paymentDescription(payment.DECLERATION) : null;
 
     return [
       {
@@ -362,12 +447,53 @@ export function parsePaymentList(body: unknown): ChoiceList | null {
         ...(note ? { note } : {}),
         preselected: id === selectedId,
         ...(options ? { options } : {}),
+        ...(bank ? { bank: bank.account } : {}),
+        ...(description ? { description } : {}),
         ...(CHAT_PAYMENTS.includes(id) ? { inChatOrder: true } : {}),
       },
     ];
   });
 
   return { choices, message: null };
+}
+
+// H6: DECLERATION (HTML; havalede tutar / adımlar / not, kapıda ödemede hizmet bedeli) → düz metin; betik / stil
+// atılır, en çok 1200 karakter. Müşterinin adını taşıyabilir: yalnız kartta gösterilir (types.ts → Choice.description).
+export function paymentDescription(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.trim() === '') return null;
+  // D2: mağaza metni kaçışlı saklanabiliyor (decodeStoreHtml).
+  const plain = htmlToText(decodeStoreHtml(raw));
+  if (plain === '') return null;
+  return plain.length > 1200 ? `${plain.slice(0, 1199).trimEnd()}…` : plain;
+}
+
+type BankEntry = { id: string; selected: boolean; account: BankAccount };
+
+// Mağazanın banka hesapları (mağazanın bilgisi; müşteri verisi yok).
+export function bankAccounts(raw: unknown): BankEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item): BankEntry[] => {
+    if (!isRecord(item)) return [];
+    const id = text(item.ID);
+    if (id === null) return [];
+    return [{ id, selected: String(item.SELECTED ?? '') === '1', account: bankAccountOf(item) }];
+  });
+}
+
+// Temanın kuralı (_order.js → getPayment): SELECTED == '1' olan, yoksa tek hesap.
+function defaultBank(banks: BankEntry[]): BankEntry | null {
+  return banks.find((bank) => bank.selected) ?? (banks.length === 1 ? banks[0] : null);
+}
+
+// Müşteri seçer: birden çok hesap ve mağazanın seçili hesabı yok.
+function bankOptions(banks: BankEntry[]): ChoiceOption[] | null {
+  if (banks.length < 2 || defaultBank(banks) !== null) return null;
+  return banks.map((bank) => ({ id: bank.id, label: bankLabel(bank.account), bank: bank.account }));
+}
+
+function bankLabel(account: BankAccount): string {
+  const tail = account.iban ? account.iban.replace(/\s+/g, '').slice(-4) : account.accountNumber ? account.accountNumber.slice(-4) : null;
+  return [account.bank, account.branch, tail ? `…${tail}` : null].filter(Boolean).join(' · ');
 }
 
 // _order.js → getPayment: OPTIONS [{ID, DEFAULT_VALUE, …}]; varsayılan DEFAULT_VALUE == '1'. Seçeneğin adı şablonda
