@@ -88,11 +88,10 @@ class DealerPriceTest extends TestCase
         $this->assertSame(0, Product::where('store_id', $store->id)->where('price_requires_login', true)->count());
     }
 
-    public function test_card_fields_for_dealer_zero_and_normal_products_and_site_card_unchanged(): void
+    public function test_card_fields_for_dealer_zero_and_normal_products(): void
     {
         $store = $this->createStore();
         [$dealer, $zero, $normal] = $this->products($store);
-        $site = Product::create(['category_id' => $dealer->category_id, 'name' => 'Site Ürünü', 'slug' => 'site-'.Str::random(4), 'price' => 0, 'stock' => 1, 'is_active' => true]);
 
         $cards = app(StoreContext::class)->run($store, fn () => app(ChatTools::class)->forStore($store)->productCardsByIds([$dealer->id, $zero->id, $normal->id]));
 
@@ -103,10 +102,6 @@ class DealerPriceTest extends TestCase
         $this->assertArrayNotHasKey('price_requires_login', $cards[$zero->id]);
         $this->assertSame('699.00', (string) $cards[$normal->id]['price']);
         $this->assertArrayNotHasKey('price_requires_login', $cards[$normal->id]);
-
-        $siteCards = app(StoreContext::class)->runAsSite(fn () => app(ChatTools::class)->forStore(null)->productCardsByIds([$site->id]));
-        $this->assertSame('0.00', (string) $siteCards[$site->id]['price']);
-        $this->assertArrayNotHasKey('price_requires_login', $siteCards[$site->id]);
     }
 
     public function test_adding_from_chat_and_model_add_to_cart_give_the_dealer_reply_without_action(): void

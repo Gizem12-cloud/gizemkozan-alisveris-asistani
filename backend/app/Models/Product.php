@@ -12,7 +12,6 @@ class Product extends Model
 {
     use BelongsToStore, HasFactory;
 
-    // store_id boş = sitenin kataloğu.
     protected $fillable = ['store_id', 'external_id', 'category_id', 'name', 'slug', 'description', 'price', 'stock', 'brand', 'is_active', 'image_url', 'color', 'features', 'page_url', 'requires_product_page', 'price_requires_login', 'discount_price', 'not_for_sale'];
 
     protected $casts = [
@@ -32,11 +31,11 @@ class Product extends Model
         return $this->hasMany(ProductVariant::class);
     }
 
-    // Stok adedi biliniyor mu? Site kataloğunda stok gerçek adet. Mağaza katalogları vitrin API'lerinden
-    // gelir, sadece var/yok bilinir (stok 1/0, 05 Tur 5). check_stock cevabı ve ürün kartları buna bakar.
-    // Adet veren bir platform gelirse bu bilgi ürün satırında tutulmalı.
+    // Stok adedi biliniyor mu? Mağaza katalogları vitrin API'lerinden gelir, sadece var/yok bilinir (stok 1/0, 05 Tur 5).
+    // check_stock cevabı ve ürün kartları buna bakar. Adet veren bir platform gelirse bu bilgi ürün satırında tutulmalı.
+    // (Repo ayırma aşama 2: adedi bilinen site kataloğu — store_id NULL — kalktı.)
     public function stockQuantityKnown(): bool
     {
-        return $this->store_id === null;
+        return false;
     }
 }

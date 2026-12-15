@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use Tests\Concerns\UsesTestStore;
 use App\Services\ChatTools;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesCatalogTrees;
@@ -10,6 +11,7 @@ use Tests\TestCase;
 class ConversationFieldsTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesTestStore;
     use CreatesCatalogTrees;
 
     // --- Bir alanın cevabı diğerlerini silmez (sığ/derin ikiz) ---
@@ -39,7 +41,7 @@ class ConversationFieldsTest extends TestCase
     public function test_group_answer_after_gender_only_message_keeps_gender(): void
     {
         $tree = $this->createClothingTree(deep: true);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $this->say($tools, $tools->emptyState(), 'kadın');
         [$state] = $this->ask($tools, $state);
@@ -55,7 +57,7 @@ class ConversationFieldsTest extends TestCase
     public function test_gender_change_keeps_type_and_price(): void
     {
         $tree = $this->createClothingTree();
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $this->say($tools, $tools->emptyState(), 'kadın tişört 1000 tl altı');
         $state = $this->say($tools, $state, 'erkek olsun');
@@ -70,7 +72,7 @@ class ConversationFieldsTest extends TestCase
     {
         $tree = $this->createClothingTree();
         $this->createColoredProduct($tree['erkekMont'], 'Kuzey Erkek Mont', 'Siyah', 1500, 'Kuzey');
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $this->say($tools, $tools->emptyState(), 'siyah kuzey erkek mont 2000 tl altı');
         $state = $this->say($tools, $state, 'pantolon');
@@ -88,7 +90,7 @@ class ConversationFieldsTest extends TestCase
     public function test_unanswered_questions_count_toward_three_question_cap(): void
     {
         $tree = $this->createClothingTree();
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $this->say($tools, $tools->emptyState(), 'tişört');
 
@@ -115,7 +117,7 @@ class ConversationFieldsTest extends TestCase
         $tree = $this->createClothingTree();
         $this->createColoredProduct($tree['kadinTisort'], 'Sarı Kadın Tişört', 'Sarı');
         $this->createColoredProduct($tree['erkekTisort'], 'Sarı Erkek Tişört', 'Sarı');
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $this->say($tools, $tools->emptyState(), 'sarı ürün var mı');
         [$state, $question] = $this->ask($tools, $state);
@@ -133,7 +135,7 @@ class ConversationFieldsTest extends TestCase
         $this->createColoredProduct($tree['kadinTisort'], 'Sarı Kadın Tişört', 'Sarı');
         $this->createColoredProduct($tree['canta'], 'Sarı Çanta', 'Sarı');
         $this->createColoredProduct($tree['erkekTisort'], 'Siyah Erkek Tişört', 'Siyah');
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $this->say($tools, $tools->emptyState(), 'sarı ürün var mı');
         [$state, $question] = $this->ask($tools, $state);
@@ -148,7 +150,7 @@ class ConversationFieldsTest extends TestCase
 
     private function assertGenderAnswerKeepsPriceAndType(array $tree): void
     {
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $this->say($tools, $tools->emptyState(), '1000 TL altı tişört');
         [$state, $question] = $this->ask($tools, $state);
@@ -171,7 +173,7 @@ class ConversationFieldsTest extends TestCase
 
     private function assertUstGiyimLoopResolves(array $tree): void
     {
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $this->say($tools, $tools->emptyState(), 'üst giyim');
         [$state, $question] = $this->ask($tools, $state);

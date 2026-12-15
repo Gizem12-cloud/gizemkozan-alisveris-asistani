@@ -5,12 +5,10 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\OllamaClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
@@ -162,41 +160,6 @@ class StoreCatalogIsolationTest extends TestCase
         $this->assertStringNotContainsString('Kadın', $reply);
     }
 
-    // --- Site tarafı (karar 8) ---
-
-    public function test_api_chat_does_not_see_store_catalog(): void
-    {
-        $a = $this->createStore('A', self::ORIGIN_A);
-        $this->createProduct($this->createCategory($a, 'Kulaklık', 'kulaklik'), 'Sony Kulaklık', 'sony-kulaklik');
-        $this->mockHarmlessOllama();
-        Sanctum::actingAs(User::factory()->create());
-
-        $this->postJson('/api/chat', ['message' => 'kulaklık arıyorum'])
-            ->assertOk()
-            ->assertJsonPath('products', []);
-    }
-
-    public function test_site_products_endpoint_lists_only_site_products(): void
-    {
-        $a = $this->createStore('A', self::ORIGIN_A);
-        $siteProduct = $this->createProduct($this->createCategory(null, 'Kulaklık', 'site-kulaklik'), 'Site Kulaklık', 'site-kulaklik-1');
-        $this->createProduct($this->createCategory($a, 'Kulaklık', 'magaza-kulaklik'), 'Mağaza Kulaklık', 'magaza-kulaklik-1');
-
-        $ids = collect($this->getJson('/api/products')->assertOk()->json('data'))->pluck('id')->all();
-
-        $this->assertSame([$siteProduct->id], $ids);
-    }
-
-    public function test_site_categories_endpoint_lists_only_site_categories(): void
-    {
-        $a = $this->createStore('A', self::ORIGIN_A);
-        $siteRoot = $this->createCategory(null, 'Elektronik', 'site-elektronik');
-        $this->createCategory($a, 'Kadın', 'ornek-kategori-1');
-
-        $ids = collect($this->getJson('/api/categories')->assertOk()->json('data'))->pluck('id')->all();
-
-        $this->assertSame([$siteRoot->id], $ids);
-    }
 
     // --- Yardımcılar ---
 
@@ -212,7 +175,6 @@ class StoreCatalogIsolationTest extends TestCase
         return $store;
     }
 
-    // $store null → sitenin kataloğu.
     private function createCategory(?Store $store, string $name, string $slug, ?Category $parent = null): Category
     {
         return Category::create([

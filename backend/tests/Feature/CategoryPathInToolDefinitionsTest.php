@@ -2,13 +2,12 @@
 
 namespace Tests\Feature;
 
+use Tests\Concerns\UsesTestStore;
 use App\Models\Category;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\OllamaClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Tests\Concerns\CreatesCatalogTrees;
 use Tests\TestCase;
@@ -16,15 +15,15 @@ use Tests\TestCase;
 class CategoryPathInToolDefinitionsTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesTestStore;
     use CreatesCatalogTrees;
 
-    public function test_api_chat_tool_definitions_show_category_path_instead_of_slug(): void
+    public function test_deep_tree_tool_definitions_show_category_path_instead_of_slug(): void
     {
-        Sanctum::actingAs(User::factory()->create());
         ['kadinTshirt' => $kadinTshirt] = $this->createGiyimTree();
 
         $description = $this->capturedCategoryDescription(
-            fn () => $this->postJson('/api/chat', ['message' => 'merhaba'])->assertOk()
+            fn () => $this->widgetChat(['message' => 'merhaba'])->assertOk()
         );
 
         $this->assertStringContainsString("{$kadinTshirt->id}: Giyim > Kadın > Üst Giyim > Tişört", $description);

@@ -8,7 +8,8 @@ namespace App\AI\Skills;
 //   araclar     — modele bu skill'le açılan araçlar (ChatTools::definitions() adları)
 //   her_zaman   — kanalda her çağrıda yüklenir
 //   varsayilan  — tetiklenen (her_zaman olmayan) hiçbir skill yoksa yüklenir
-//   kanallar    — widget | site (eski sitenin /api/chat'i)
+//   kanallar    — widget (tek kanal; eski sitenin /api/chat'inin `site` kanalı ve sepet-sunucu skill'i repo ayırma
+//                 aşama 2'de, 2026-12-15, kalktı). Yazılmazsa widget.
 //   tetikler    — mesajdaki kelime başı (kök) ya da "=kelime" (tam kelime) ya da boşluklu ifade
 //   kosullar    — kodun verdiği sinyaller (ör. gosterilen_urunler: sohbette ürün gösterildi)
 //   gerektirir  — bu skill seçilirse birlikte yüklenecek skill'ler

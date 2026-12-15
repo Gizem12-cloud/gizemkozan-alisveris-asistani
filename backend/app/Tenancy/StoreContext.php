@@ -7,21 +7,20 @@ use Closure;
 use LogicException;
 
 // Mimari revizyon 1 (2026-11-24): isteğin / komutun mağaza bağlamı — mağazaya ait bütün modellerin (BelongsToStore)
-// otomatik filtresi buradan okunur. Üç hâl:
-//   - mağaza: sadece o mağazanın satırları (store_id = X). store_id NULL (sitenin) satırları ve başka mağazalar görünmez.
+// otomatik filtresi buradan okunur. İki hâl:
+//   - mağaza: sadece o mağazanın satırları (store_id = X); başka mağazalar görünmez.
 //     Kaynağı: widget isteğinde ResolveWidgetStore, komutta açık {store} parametresi, MCP'de araç parametresi.
-//   - site: sadece store_id NULL satırlar (eski sitenin /api/chat, /api/products, /api/categories uçları — ortak / belirsiz).
 //   - yok: filtre yok (bakım komutları, migration, testlerin doğrudan sorguları). Asistanın hiçbir giriş noktası bu
-//     hâlde çalışmaz; bunu izolasyon testleri bekler (StoreIsolationTest).
-// Uygulamada tek örnek (scoped): istekler arasında taşınmasın diye set() yerine her zaman run() / runAsSite() kullanılır,
-// çıkışta önceki hâl geri yüklenir.
+//     hâlde çalışmaz; bunu izolasyon testleri bekler (StoreContextIsolationTest).
+// Repo ayırma aşama 2 (2026-12-15): üçüncü hâl "site" (store_id NULL satırlar, eski sitenin uçları) site ayrı projeye
+// taşınınca kalktı; store_id artık her satırda dolu (NOT NULL).
+// Uygulamada tek örnek (scoped): istekler arasında taşınmasın diye set() yerine her zaman run() kullanılır, çıkışta
+// önceki hâl geri yüklenir.
 final class StoreContext
 {
     private const NONE = 'none';
 
     private const STORE = 'store';
-
-    private const SITE = 'site';
 
     private string $mode = self::NONE;
 
@@ -42,11 +41,6 @@ final class StoreContext
         return $this->mode === self::STORE;
     }
 
-    public function isSite(): bool
-    {
-        return $this->mode === self::SITE;
-    }
-
     public function isNone(): bool
     {
         return $this->mode === self::NONE;
@@ -65,17 +59,6 @@ final class StoreContext
         }
 
         return $this->swap(self::STORE, $store, fn () => $callback($store));
-    }
-
-    /**
-     * @template T
-     *
-     * @param  Closure(): T  $callback
-     * @return T
-     */
-    public function runAsSite(Closure $callback): mixed
-    {
-        return $this->swap(self::SITE, null, $callback);
     }
 
     /**

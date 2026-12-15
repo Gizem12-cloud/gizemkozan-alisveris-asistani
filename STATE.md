@@ -29,7 +29,7 @@ GUNLUK.md → "STATE.md sadeleştirmesi" girdisi. "KURALLAR", "Açık riskler", 
    ⏳ Sohbetten sipariş akışı (yeni görev, hocadan — Gizem 2026-10-20; **sıradaki**): salt-okuma araştırması → Tur A (karşılama + giriş + üye ol) → Tur B (satın alma) — KARARLAR.md
    🔄 Event toplama + üye profili + sohbet geçmişi (conversation id + üye bağlama) — sprint ikinci oturumu UYGULADI (2026-11-22, dal `sprint/event-gecmis`, worktree `tsoftproje-event`; birleştirme + demo mağaza kontrolü Gizem'de) — KARARLAR.md → "Sohbet geçmişi + event SDK…"
    🔄 Mimari revizyon (2026-11-24, dal `mimari`): 0 ✅ · 1 store_id ✅ · 2 model katmanı ✅ · 3 skill'ler ✅ · 4 vektör ✅ · 5 RAG ✅ · 6 MCP ✅ · 7 IntentRouter 🔄 (backend kısmı)  · 8 guardrails ⏳ — KARARLAR.md → "Mimari revizyon"
-   🔄 Repo ayırma — aşama 1 ✅ (2026-11-24, dal `repo-ayirma` = asistan reposunun main'i; site kodu bu daldan çıktı, site eski repoda çalışıyor; commit Gizem'de) · aşama 2 ⏳ (eski repoda asistan dosyalarının temizliği; testler taşınınca ortak uçların çıkışı; ayrı veritabanı) — KARARLAR.md → "Repo ayırma — aşama 1"
+   🔄 Repo ayırma — aşama 1 ✅ (2026-11-24, dal `repo-ayirma` = asistan reposunun main'i; site kodu bu daldan çıktı, site eski repoda çalışıyor; commit Gizem'de) · aşama 2 ✅ (2026-12-15: site `~/Projeler/eticaret-sitesi`, Docker projesi `eticaret`, kendi veritabanı; asistanda site kodu / tablosu / satırı kalmadı; commit Gizem'de) — KARARLAR.md → "Repo ayırma — aşama 1 / 2"
    ⏳ Typesense geçişi (sıra 2026-10-20: event toplama + üye profili + sohbet geçmişinden sonra; önceki sıra: repo ayırma sonrası; arama T-Soft'un kendi Typesense'ine taşınır, kendi Typesense'imiz yok; erişim hocadan bekleniyor — Gizem 2026-10-19) — SONRA.md
    ⏳ Danışman katmanı (repo ayırma sonrası, öneri adımından önce — Gizem 2026-10-17) — SONRA.md
    ⏳ Öneri adımı (Danışman katmanı sonrası) — SONRA.md
@@ -49,7 +49,12 @@ GUNLUK.md → "STATE.md sadeleştirmesi" girdisi. "KURALLAR", "Açık riskler", 
 
 ## Şu an
 
-**Şu an (2026-12-01 gün — gün işi, gece işinden kalanlar; aşama aşama G0 → G1 → G2 → G3 → G4 → G5 → G6 → G7 → G7b → G8 → SON; commit Gizem'de):** Görüntüler `~/desktop/projeler/gun-yedek/asama-<ad>/` (geri alma `restore.sh <ad>`, ölçüm `olc.sh legacy`, hız `hiz.sh`). Kararlar KARARLAR.md → "Gün işi"; akış docs/MIMARI.md → 15.
+**Şu an (2026-12-15 — repo ayırma aşama 2 bitti; commit Gizem'de):** Site ayrı klasör / Docker projesi / veritabanında; asistandan site kodu, tabloları ve `store_id` NULL satırları kalktı (KARARLAR.md → "Repo ayırma — aşama 2", ayrıntı GUNLUK.md). Anlık görüntüler `~/desktop/projeler/ayirma-yedek/asama-<ad>/`, yedekler `~/desktop/projeler/yedek/ayirma-oncesi-20261215-1033.dump`, `a5-oncesi-20261215-1140.dump`.
+- **TABAN (A0):** PHPUnit 663/663 iki yolla, Vitest 533, tsc / lint temiz, geliştirme YANLIŞ 2 · 140/145 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 3,23.
+- **SON (yeni TABAN):** PHPUnit **642/642** (7552 assertion) intent ve legacy (−21 site bekçisi), Vitest 533, tsc / lint temiz, geliştirme 140/145 · YANLIŞ 2 · 3, sınav 29/34 · YANLIŞ 1 · 4, hız 3,12.
+- **Sonra (aynı gün):** `sepet-sunucu.md` ve skill'lerin `site` kanalı kaldırıldı (Gizem onaylı `SkillRegistryTest` beklentisi); PHPUnit 642/642 (7553) iki yolla, geliştirme ve sınav aynı. `tsoftproje-event` worktree'sini Gizem kaldırdı.
+
+**Önceki — Şu an (2026-12-01 gün — gün işi, gece işinden kalanlar; aşama aşama G0 → G1 → G2 → G3 → G4 → G5 → G6 → G7 → G7b → G8 → SON; commit Gizem'de):** Görüntüler `~/desktop/projeler/gun-yedek/asama-<ad>/` (geri alma `restore.sh <ad>`, ölçüm `olc.sh legacy`, hız `hiz.sh`). Kararlar KARARLAR.md → "Gün işi"; akış docs/MIMARI.md → 15.
 - **TABAN (G0):** PHPUnit 633/633 (intent ve legacy), Vitest 510/510, geliştirme YANLIŞ 2 · 133/138 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 3,35 sn (ortam; HEAD'de de aynı). Veritabanı yedeği `~/desktop/projeler/yedek/demo-20261201-1413.dump`.
 - **G1 bitti** (ad araması tam kelime / ≥ 4 harf kelime başı, konu sözleri ad değil, renk tam kelime + ek atma + tamlama denetimi): PHPUnit 638/638 iki yolla, Vitest 510, geliştirme 133/138 · YANLIŞ 2, sınav 29/34 · YANLIŞ 1, hız 3,66.
 - **G2 bitti** (kararlı sıra, ürün fiyat sorusu, fark testinde tolerans kaldırıldı): PHPUnit 644/644 iki yolla, Vitest 510, geliştirme 136/141 · YANLIŞ 2 (yeni 3 cümle doğru), sınav 29/34 · YANLIŞ 1, hız 3,52.
@@ -337,7 +342,7 @@ Test seti aşama bazında donuyor (bkz. CLAUDE.md → "Loop çalışma düzeni")
   - Frontend (Vitest, Tur 3'ten itibaren): `frontend/tests/widget/` — testleri Gizem yazar; `.claude/settings.json` → `Edit(**/tests/**)` bu klasörü de korur.
   - Önceki — Dilim 2 alanlar (Gizem, commit `a5f2fe2`, 27 test): `tests/Unit/CategoryWordMatchingTest.php` 11, `tests/Unit/ConversationFieldsTest.php` 10, `tests/Unit/QuestionSelectionTest.php` 4, `tests/Unit/ChatFieldsFlowTest.php` 2 (namespace `Tests\Feature`, bkz. alanlar riski 10) + `CreatesCatalogTrees::createClothingTree(bool $deep = false)`.
   - Holdout (7B'nin tek mesajlık kısmı, 2026-10-17): `backend/storage/app/eval/sinav-*.json` (Gizem yazar, Claude açmaz), katalog `database/catalogs/demo-giyim.json`, ölçüm `chat:catalog-eval --sadece-skor`. Eval tabanı: KURALLAR.
-- **Bekçi testleri her turda yeşil kalmalı** (04'ten beri): `test_api_chat_still_executes_add_to_cart_on_server_without_actions`, `test_site_api_cors_is_unchanged_for_any_origin`.
+- ~~**Bekçi testleri her turda yeşil kalmalı** (04'ten beri): `test_api_chat_still_executes_add_to_cart_on_server_without_actions`, `test_site_api_cors_is_unchanged_for_any_origin`.~~ **Kaldırıldı (2026-12-15, repo ayırma aşama 2 — site ayrıldı; Gizem'in iş tanımı).** Aynı işte Aşama 1'in dondurulmuş dosyaları `ChatControllerTest` (widget ucuna taşındı, 5 sunucu sepeti testi kaldırıldı) ve `ChatToolsTest` (mağaza kataloğu) iş tanımı gereği değişti; beklentiler aynı.
 
 ## Mentora sorulacaklar
 

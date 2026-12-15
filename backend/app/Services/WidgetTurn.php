@@ -6,7 +6,6 @@ use App\Models\Store;
 use App\Widget\WidgetIdentity;
 
 // Widget ucundan gelen tek bir mesaj turu: mağaza, sayfa bağlamı ve cevaba eklenecek tarayıcı aksiyonları.
-// /api/chat yolunda hiç oluşturulmaz (handleMessage'a null geçer).
 class WidgetTurn
 {
     public array $actions = [];

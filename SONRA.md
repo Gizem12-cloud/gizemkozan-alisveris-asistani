@@ -12,9 +12,9 @@ kararlar" atıfları KARARLAR.md'ye gider. Yeni fikir/hata buraya, ilgili başl�
 Kısa yol haritası STATE.md'de. 06'nın ayrıntısı STATE.md → "Aktif iş"te.
 
 ```
-│   ├─ Repo ayırma (06 sonrası, 2026-10-07)  aşama 1 ✅ 2026-11-24, aşama 2 ⏳
-│   │     (aşama 1: site bu daldan çıktı; kalan ortak uçlar ve aşama 2:
-│   │     KARARLAR.md → "Repo ayırma — aşama 1". Aşağıdaki not eski plan.)
+│   ├─ Repo ayırma (06 sonrası, 2026-10-07)  aşama 1 ✅ 2026-11-24, aşama 2 ✅ 2026-12-15
+│   │     (aşama 1: site bu daldan çıktı; aşama 2: site ayrı klasör / Docker / veritabanı,
+│   │     ortak uçlar kalktı — KARARLAR.md → "Repo ayırma — aşama 1 / 2". Aşağıdaki not eski plan.)
 │   │     Mevcut repo BOT olarak kalır; React sitesi dışarı alınır.
 │   │     ChatControllerTest ve ChatHistoryProductsTest'in /api/chat
 │   │     bağımlılığı bu adımda çözülür (test değişikliği, Gizem kararı).
@@ -222,6 +222,7 @@ Karar (hocanın cevaplarıyla, Gizem 2026-10-19; ayrıntı KARARLAR.md → "Adı
 
 ## Sonra
 
+- **Repo ayırma aşama 2'den kalan (2026-12-15):** ~~(a) `sepet-sunucu.md` ve skill'lerin `site` kanalı~~ **Kaldırıldı (Gizem kararı, 2026-12-15; `SkillRegistryTest` beklentisi onaylı — KARARLAR.md → "Repo ayırma — aşama 2").** ~~(b) Eski `tsoftproje-event` worktree'si~~ **Gizem yedekleyip kaldırdı (2026-12-15).** Yığının Docker volume'ları duruyor. (c) Depoda eski bir stash ("On main: matchCategory iki gecisli duzeltme") duruyor; dokunulmadı. (d) `product_variants.store_id` ve `chat_traces.store_id` nullable (NULL satır yok); istenirse NOT NULL.
 - **Olay deposu:** olaylar şimdilik ana Postgres'te (widget_events, 90 gün). Gerçek mağaza ölçeğinde ayrı analiz deposu (ör. ClickHouse ya da T-Soft altyapısı) ve kuyruk (Redis) gerekip gerekmediği repo ayırmadan sonra konuşulacak (Gizem, 2026-11-22).
 
 **06 (sepete ekleme) sonrası (2026-10-18, Gizem + Claude; kararlar KARARLAR.md → "Adım 7 → 06"):**
@@ -273,7 +274,7 @@ b) T-Soft'ta renk büyük ihtimalle bir varyant özelliği. Madde 6'nın renkten
 c) (eski 7A.5) Eval'i T-Soft kataloğuyla çalıştır, skor 34/35'ten nereye düştü → regresyonları ara tur mantığıyla kapat.
 d) (eski 7A.5) Kategori yazım toleransının dur-listesi (madde 9, `CATEGORY_TYPO_STOP_WORDS`) T-Soft kategori adlarıyla yeniden değerlendirilecek.
 e) (eski 7A.5) Yazım düzeltmesi mesaj bazında çalışıyor (mesajda herhangi bir kategori eşleşirse diğer kelimeler düzeltilmiyor; "kadın tişot" düzelmiyor). Mentorun 2. kuralı token bazında. T-Soft'ta Kadın/Erkek en üst kategori olduğu için bu sık yaşanacak; eşleşmeyen kelimelerin her durumda düzeltilmesi T-Soft ağacıyla ele alınacak (bkz. "Açık riskler" → Madde 9 sınırları, madde 1).
-i) ~~(2026-10-12, 05 Tur 3) Site admin yazma uçları (ProductController update/destroy, CategoryController update/destroy/restore) store_id ile süzülmüyor; site admini ID bilirse bir mağazanın senkronlanmış ürününü/kategorisini düzenleyebilir. Repo ayırmada site çıkınca kendiliğinden kalkar; erken gerekirse whereNull('store_id') eklenir.~~ **Asistan reposunda kapandı (2026-11-24, repo ayırma aşama 1: admin uçları çıktı).** Site reposunda sürüyor: site ve asistan aynı veritabanını paylaştıkça sitenin admini mağaza ürünlerini düzenleyebilir — aşama 2'de site tarafında `whereNull('store_id')` ya da ayrı veritabanı.
+i) ~~(2026-10-12, 05 Tur 3) Site admin yazma uçları (ProductController update/destroy, CategoryController update/destroy/restore) store_id ile süzülmüyor; site admini ID bilirse bir mağazanın senkronlanmış ürününü/kategorisini düzenleyebilir. Repo ayırmada site çıkınca kendiliğinden kalkar; erken gerekirse whereNull('store_id') eklenir.~~ **Asistan reposunda kapandı (2026-11-24, repo ayırma aşama 1: admin uçları çıktı).** Site reposunda sürüyor: site ve asistan aynı veritabanını paylaştıkça sitenin admini mağaza ürünlerini düzenleyebilir — aşama 2'de site tarafında `whereNull('store_id')` ya da ayrı veritabanı. **Kapandı (2026-12-15, repo ayırma aşama 2: site ayrı veritabanında, mağaza satırlarına erişimi yok).**
 g) (2026-10-07, 05 kararı) Yedek ürün feed'i (`/feed/openai.csv`, `/xml/googleshopping.com.php`) 05'te yazılmadı — demo mağazada biri 404, diğeri 0 ürün. Vitrin API'si kapalı bir mağaza çıkarsa ele alınır.
 h) (2026-10-07, 05 kararı) Ürün açıklaması (sadece `/products/{id}` detayında, HTML) 05'te çekilmiyor → Adım 8 (metin/semantik arama).
 j) (2026-10-17, Gizem) T-Soft panelinde stok adedi tutuluyor (ör. 10, 100000) ama vitrin API'si vermiyor (sadece availableForSale / inStock). Adet gösterimi gerekirse REST servisleri (rest1) incelenebilir — rest1 son çare kuralı geçerli (2026-10-07); bugün adet bilinmiyor, kart "Stokta var" yazıyor. **Güncelleme (Gizem + resmi belge, 2026-10-19):** ürünün `stock` alanı (ham adet) **sadece `storefront:read` kapsamlı bir token'la** geliyor; token'sız istekte alan yok (bugünkü senkron token'sız). Bu kapsamı taşıyan "client token" `POST /api/v3/storefront/token` + `client_id` ile alınıyor (belgeye göre `client_id` gizli değil, mağazanın `AuthClient` UUID'si; nasıl oluşturulduğu belgede yazmıyor — hocaya sorulabilir). Varyantlarda adet yok, sadece `inStock`. Adet gösterilecekse senkron bu token'la okur; mağaza başına `client_id` ayarı gerekir.

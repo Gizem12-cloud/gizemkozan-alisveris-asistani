@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Log;
 // adım). Yan etkilerin sırası korunur: kullanıcı mesajı en başta kaydedilir; ProductTalk::pending context'i temizler;
 // mergeState anlamsal aramadan önce context'i yazar; StoreInfo modeli çağırır; ProductTalk "son cevabı" kayıtlı
 // mesajlardan bulur. Cevap metinleri ve JSON alanları değişmez. Fark testi: RouterCharacterizationTest.
-// Site ucu (/api/chat) ve CHAT_ROUTER=legacy eski yolda kalır.
+// CHAT_ROUTER=legacy eski yolda kalır (widget'ın kaçış yolu).
 class IntentRouter
 {
     // Gün işi G8 (2026-12-01): öncelik kuralları tek yerde, sırayla. Her adım: fn (RouterTurn) => ?JsonResponse; ilk cevap
@@ -269,7 +269,7 @@ class IntentRouter
                     }
                 }
 
-                $result = $t->tools->execute('search_products', $args, null);
+                $result = $t->tools->execute('search_products', $args);
                 $reply = $this->responder->toolReply('search_products', $result);
                 if ($state['brand_is_fuzzy']) {
                     $reply = "\"{$state['brand']}\" markasını mı demek istedin? " . $reply;
@@ -316,7 +316,7 @@ class IntentRouter
                 $args['max_price'] = $filters['max_price'];
             }
 
-            $result = $t->tools->execute('search_products', $args, null);
+            $result = $t->tools->execute('search_products', $args);
             $reply = $this->responder->toolReply('search_products', $result);
             if ($t->brandIsFuzzy) {
                 $reply = "\"{$t->brand}\" markasını mı demek istedin? " . $reply;
@@ -333,7 +333,7 @@ class IntentRouter
     {
         if (count($t->categoryCandidates) >= 1) {
             $categoryName = $t->tools->matchCategory($t->message);
-            $result = $t->tools->execute('list_categories', ['parent' => $categoryName], null);
+            $result = $t->tools->execute('list_categories', ['parent' => $categoryName]);
 
             return $this->responder->respond($t->conversation, $this->responder->toolReply('list_categories', $result));
         }
@@ -357,7 +357,7 @@ class IntentRouter
                 $args['max_price'] = $state['max_price'];
             }
 
-            $result = $t->tools->execute('search_products', $args, null);
+            $result = $t->tools->execute('search_products', $args);
             $reply = $this->responder->toolReply('search_products', $result);
             if ($t->brandIsFuzzy) {
                 $reply = "\"{$t->brand}\" markasını mı demek istedin? " . $reply;
@@ -535,7 +535,7 @@ class IntentRouter
                 continue;
             }
 
-            $result = $tools->execute($name, $arguments, null);
+            $result = $tools->execute($name, $arguments);
             $replies[] = $this->responder->toolReply($name, $result);
 
             if ($name === 'search_products' && ! empty($result['products'])) {

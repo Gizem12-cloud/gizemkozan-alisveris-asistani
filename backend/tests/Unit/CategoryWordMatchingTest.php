@@ -2,8 +2,8 @@
 
 namespace Tests\Unit;
 
+use Tests\Concerns\UsesTestStore;
 use App\Models\Category;
-use App\Services\ChatTools;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesCatalogTrees;
 use Tests\TestCase;
@@ -11,6 +11,7 @@ use Tests\TestCase;
 class CategoryWordMatchingTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesTestStore;
     use CreatesCatalogTrees;
 
     // --- Tam kelime: kategori adı başka bir kelimenin içinde eşleşmez ---
@@ -19,7 +20,7 @@ class CategoryWordMatchingTest extends TestCase
     {
         $this->category('Mont');
         $this->category('Bot');
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         foreach (['montaj hizmeti var mı', 'robot süpürge arıyorum'] as $message) {
             $this->assertSame([], $tools->extractFilters($message)['category_candidates'], $message);
@@ -34,7 +35,7 @@ class CategoryWordMatchingTest extends TestCase
         $erkekTisort = $this->category('Tişört', $erkek);
         $this->category('Şort', $erkek);
 
-        $filters = (new ChatTools())->extractFilters('tişört arıyorum');
+        $filters = ($this->storeTools())->extractFilters('tişört arıyorum');
 
         $this->assertEqualsCanonicalizing([$kadinTisort->id, $erkekTisort->id], $this->ids($filters));
     }
@@ -51,7 +52,7 @@ class CategoryWordMatchingTest extends TestCase
             'eteği var mı' => $this->category('Etek', $kadin),
             'çantaları göster' => $this->category('Çanta', $aksesuar),
         ];
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         foreach ($expected as $message => $category) {
             $filters = $tools->extractFilters($message);
@@ -71,7 +72,7 @@ class CategoryWordMatchingTest extends TestCase
         $ayakkabi = $this->category('Ayakkabı');
         $sporAyakkabi = $this->category('Spor Ayakkabı', $ayakkabi);
         $this->category('Bot', $ayakkabi);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $this->assertSame([$ustGiyim->id], $this->ids($tools->extractFilters('üst giyim')));
         $this->assertSame([$ayakkabi->id], $this->ids($tools->extractFilters('ayakkabı arıyorum')));
@@ -85,7 +86,7 @@ class CategoryWordMatchingTest extends TestCase
         $sporTisort = $this->category('Tişört', $this->category('Spor Giyim', $kadin));
 
         // "Spor Giyim" de eşleşiyor ama aday en özel düğüm (Tişört); Spor Giyim hangi Tişört olduğunu seçer.
-        $filters = (new ChatTools())->extractFilters('spor giyim tişört bakıyorum');
+        $filters = ($this->storeTools())->extractFilters('spor giyim tişört bakıyorum');
 
         $this->assertSame([$sporTisort->id], $this->ids($filters));
     }
@@ -96,7 +97,7 @@ class CategoryWordMatchingTest extends TestCase
     {
         $kazakTriko = $this->category('Kazak & Triko', $this->category('Üst Giyim', $this->category('Giyim')));
         $evYasam = $this->category('Ev & Yaşam');
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         foreach (['kazak arıyorum' => $kazakTriko, 'triko var mı' => $kazakTriko, 'ev yaşam ürünleri' => $evYasam] as $message => $category) {
             $this->assertSame([$category->id], $this->ids($tools->extractFilters($message)), $message);
@@ -108,7 +109,7 @@ class CategoryWordMatchingTest extends TestCase
     public function test_gender_word_becomes_a_field_not_a_category_candidate(): void
     {
         $tree = $this->createGiyimTree();
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $filters = $tools->extractFilters('erkekler için tişört');
 
@@ -126,7 +127,7 @@ class CategoryWordMatchingTest extends TestCase
     {
         $this->category('Tişört');
 
-        $filters = (new ChatTools())->extractFilters('kadın tişört');
+        $filters = ($this->storeTools())->extractFilters('kadın tişört');
 
         $this->assertNull($filters['gender']);
         $this->assertCount(1, $filters['category_candidates']);
@@ -136,7 +137,7 @@ class CategoryWordMatchingTest extends TestCase
     {
         $this->category('Mont', $this->category('Bayan'));
         $this->category('Mont', $this->category('Bay'));
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $this->assertSame('kadin', $tools->extractFilters('kadın mont')['gender']);
         $this->assertSame('kadin', $tools->extractFilters('bayanlar için mont')['gender']);
@@ -149,7 +150,7 @@ class CategoryWordMatchingTest extends TestCase
     {
         $tree = $this->createGiyimTree();
 
-        $filters = (new ChatTools())->extractFilters('kadın tişot');
+        $filters = ($this->storeTools())->extractFilters('kadın tişot');
 
         $this->assertEqualsCanonicalizing([$tree['kadinTshirt']->id, $tree['erkekTshirt']->id], $this->ids($filters));
         $this->assertSame('kadin', $filters['gender']);
@@ -161,7 +162,7 @@ class CategoryWordMatchingTest extends TestCase
         $kadinMont = $this->category('Mont', $this->category('Kadın'));
         $erkekMont = $this->category('Mont', $this->category('Erkek'));
 
-        $filters = (new ChatTools())->extractFilters('montt arıyorum');
+        $filters = ($this->storeTools())->extractFilters('montt arıyorum');
 
         $this->assertEqualsCanonicalizing([$kadinMont->id, $erkekMont->id], $this->ids($filters));
         $this->assertTrue($filters['category_is_fuzzy']);

@@ -2,8 +2,8 @@
 
 namespace Tests\Unit;
 
+use Tests\Concerns\UsesTestStore;
 use App\Models\Category;
-use App\Services\ChatTools;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesCatalogTrees;
 use Tests\TestCase;
@@ -11,6 +11,7 @@ use Tests\TestCase;
 class CategoryMatchingTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesTestStore;
     use CreatesCatalogTrees;
 
     // --- Madde 9: kategori yazım toleransı (sadece normal eşleşme boşsa devreye giren yedek) ---
@@ -19,7 +20,7 @@ class CategoryMatchingTest extends TestCase
     {
         $tree = $this->createShoeTree();
 
-        $filters = (new ChatTools())->extractFilters('ayakabı arıyorum');
+        $filters = ($this->storeTools())->extractFilters('ayakabı arıyorum');
 
         // "ayakabı" → "ayakkabı" (7 harf, tek silme) düzeltilip yedek aday akışından geçer.
         $this->assertEqualsCanonicalizing(
@@ -33,7 +34,7 @@ class CategoryMatchingTest extends TestCase
     {
         $tree = $this->createGiyimTree();
 
-        $filters = (new ChatTools())->extractFilters('tişrt arıyorum');
+        $filters = ($this->storeTools())->extractFilters('tişrt arıyorum');
 
         $this->assertEqualsCanonicalizing(
             [$tree['kadinTshirt']->id, $tree['erkekTshirt']->id],
@@ -50,7 +51,7 @@ class CategoryMatchingTest extends TestCase
         Category::create(['name' => 'Etek', 'slug' => 'giyim-kadin-alt-giyim-etek', 'parent_id' => $altGiyim->id, 'is_active' => true]);
         $aksesuar = Category::create(['name' => 'Aksesuar', 'slug' => 'giyim-kadin-aksesuar', 'parent_id' => $kadin->id, 'is_active' => true]);
         Category::create(['name' => 'Şal', 'slug' => 'giyim-kadin-aksesuar-sal', 'parent_id' => $aksesuar->id, 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         // "saç" → "Şal": 4 harften kısa kategori kelimeleri bulanık eşleşmeye hiç girmez.
         $this->assertSame([], $tools->extractFilters('saç tokası arıyorum')['category_candidates']);
@@ -63,7 +64,7 @@ class CategoryMatchingTest extends TestCase
     {
         $tree = $this->createGiyimTree();
 
-        $filters = (new ChatTools())->extractFilters('tişörtler var mı');
+        $filters = ($this->storeTools())->extractFilters('tişörtler var mı');
 
         // Ekli kelime normal substring eşleşmesiyle bulunmalı, bulanık yola düşmemeli.
         $this->assertEqualsCanonicalizing(
@@ -78,7 +79,7 @@ class CategoryMatchingTest extends TestCase
         {
             $tree = $this->createGiyimTree();
     
-            $filters = (new ChatTools())->extractFilters('tisort arıyorum');
+            $filters = ($this->storeTools())->extractFilters('tisort arıyorum');
     
             // Kural 1: normalizasyondan sonra mesafe 0 — bulanık yola hiç girmez.
             $this->assertEqualsCanonicalizing(
@@ -92,7 +93,7 @@ class CategoryMatchingTest extends TestCase
         {
             $tree = $this->createGiyimTree();
     
-            $filters = (new ChatTools())->extractFilters('tişot arıyorum');
+            $filters = ($this->storeTools())->extractFilters('tişot arıyorum');
     
             // 5 harf, tek silme: 5-6 harfte mesafe ≤ 1.
             $this->assertEqualsCanonicalizing(
@@ -108,7 +109,7 @@ class CategoryMatchingTest extends TestCase
             $kulaklik = $this->childCategory($elektronik, 'Kulaklık', 'kulaklik');
             $this->childCategory($elektronik, 'Hoparlör', 'hoparlor');
     
-            $filters = (new ChatTools())->extractFilters('kulkalık arıyorum');
+            $filters = ($this->storeTools())->extractFilters('kulkalık arıyorum');
     
             // Bitişik iki harfin yer değiştirmesi tek hata sayılır (OSA).
             $this->assertSame([$kulaklik->id], array_column($filters['category_candidates'], 'id'));
@@ -119,7 +120,7 @@ class CategoryMatchingTest extends TestCase
         {
             $tree = $this->createShallowClothingTree();
     
-            $filters = (new ChatTools())->extractFilters('pantolan arıyorum');
+            $filters = ($this->storeTools())->extractFilters('pantolan arıyorum');
     
             $this->assertEqualsCanonicalizing(
                 [$tree['kadinPantolon']->id, $tree['erkekPantolon']->id],
@@ -132,7 +133,7 @@ class CategoryMatchingTest extends TestCase
         {
             $tree = $this->createShallowClothingTree();
     
-            $filters = (new ChatTools())->extractFilters('pantalan arıyorum');
+            $filters = ($this->storeTools())->extractFilters('pantalan arıyorum');
     
             // 8 harf, iki ikame: 7 ve üstü harfte mesafe ≤ 2.
             $this->assertEqualsCanonicalizing(
@@ -146,7 +147,7 @@ class CategoryMatchingTest extends TestCase
         {
             $tree = $this->createShallowClothingTree();
     
-            $filters = (new ChatTools())->extractFilters('etke arıyorum');
+            $filters = ($this->storeTools())->extractFilters('etke arıyorum');
     
             // 4 harfte sadece bitişik harf yer değiştirmesi kabul edilir.
             $this->assertSame([$tree['kadinEtek']->id], array_column($filters['category_candidates'], 'id'));
@@ -159,7 +160,7 @@ class CategoryMatchingTest extends TestCase
         {
             $tree = $this->createGiyimTree();
             $this->createColoredProduct($tree['kadinTshirt'], 'Mavi Kadın Tişört', 'Mavi');
-            $tools = new ChatTools();
+            $tools = $this->storeTools();
     
             foreach (['kalem arıyorum', 'mavi olsun', 'ucuz bir şey var mı'] as $message) {
                 $filters = $tools->extractFilters($message);
@@ -173,7 +174,7 @@ class CategoryMatchingTest extends TestCase
         {
             $this->createShallowClothingTree();
     
-            $filters = (new ChatTools())->extractFilters('kazık yedim');
+            $filters = ($this->storeTools())->extractFilters('kazık yedim');
     
             $this->assertSame([], $filters['category_candidates']);
             $this->assertFalse($filters['category_is_fuzzy'] ?? false);
@@ -184,7 +185,7 @@ class CategoryMatchingTest extends TestCase
             $makyaj = $this->rootCategory('Makyaj', 'makyaj');
             $this->childCategory($makyaj, 'Dudak', 'dudak');
     
-            $filters = (new ChatTools())->extractFilters('durak nerede');
+            $filters = ($this->storeTools())->extractFilters('durak nerede');
     
             $this->assertSame([], $filters['category_candidates']);
             $this->assertFalse($filters['category_is_fuzzy'] ?? false);
@@ -194,7 +195,7 @@ class CategoryMatchingTest extends TestCase
         {
             $this->rootCategory('Kumaş', 'kumas');
     
-            $filters = (new ChatTools())->extractFilters('kumar oynamam');
+            $filters = ($this->storeTools())->extractFilters('kumar oynamam');
     
             $this->assertSame([], $filters['category_candidates']);
             $this->assertFalse($filters['category_is_fuzzy'] ?? false);
@@ -204,7 +205,7 @@ class CategoryMatchingTest extends TestCase
         {
             $this->createShallowClothingTree();
             $this->rootCategory('Spor', 'spor');
-            $tools = new ChatTools();
+            $tools = $this->storeTools();
     
             // Mentor kuralından tek sapma (karar 2026-09-28): 4 harfte sadece bitişik harf
             // yer değiştirmesi. "kaza" → Kazak (silme) ve "spot" → Spor (ikame) reddedilir.
@@ -222,7 +223,7 @@ class CategoryMatchingTest extends TestCase
             $kozmetik = $this->rootCategory('Kozmetik & Kişisel Bakım', 'kozmetik-kisisel-bakim');
             $sacBakimi = $this->childCategory($kozmetik, 'Saç Bakımı', 'sac-bakimi');
             $this->childCategory($sacBakimi, 'Şampuan & Saç Kremi', 'sampuan-sac-kremi');
-            $tools = new ChatTools();
+            $tools = $this->storeTools();
     
             // Bugün kelime düzeltilse bile ("yasam", "kremi") kategori adının tamamı mesajda
             // oluşmadığı için aday çıkmaz. Dilim 2 / madde 7 ad parçası eşleşmesini getirdiğinde
@@ -240,7 +241,7 @@ class CategoryMatchingTest extends TestCase
             $this->createShallowClothingTree();
     
             // Kural 4: "kabak" hem "kazak" hem "kaban" kelimesine 1 mesafede — tahmin edilmez.
-            $filters = (new ChatTools())->extractFilters('kabak arıyorum');
+            $filters = ($this->storeTools())->extractFilters('kabak arıyorum');
     
             $this->assertSame([], $filters['category_candidates']);
             $this->assertFalse($filters['category_is_fuzzy'] ?? false);

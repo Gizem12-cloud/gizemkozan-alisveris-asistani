@@ -16,8 +16,6 @@ final class StoreScope implements Scope
 
         if ($context->isStore()) {
             $builder->where($column, $context->id());
-        } elseif ($context->isSite()) {
-            $builder->whereNull($column);
         }
     }
 }

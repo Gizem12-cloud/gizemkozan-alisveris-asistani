@@ -2,9 +2,9 @@
 
 namespace Tests\Unit;
 
+use Tests\Concerns\UsesTestStore;
 use App\Models\Category;
 use App\Models\Product;
-use App\Services\ChatTools;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use Tests\Concerns\CreatesCatalogTrees;
@@ -12,6 +12,7 @@ use Tests\Concerns\CreatesCatalogTrees;
 class ConversationFlowTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesTestStore;
     use CreatesCatalogTrees;
 
     // --- mergeState: temel birleştirme (dilim 1) ---
@@ -19,7 +20,7 @@ class ConversationFlowTest extends TestCase
     public function test_merge_state_starts_empty_state_from_first_message_filters(): void
     {
         $category = Category::create(['name' => 'Tişört', 'slug' => 'tisort', 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $filters = $tools->extractFilters('tişört arıyorum');
         $state = $tools->mergeState($this->emptyState(), $filters, 'tişört arıyorum');
@@ -35,7 +36,7 @@ class ConversationFlowTest extends TestCase
     public function test_merge_state_keeps_category_when_second_message_only_adds_price(): void
     {
         $category = Category::create(['name' => 'Tişört', 'slug' => 'tisort', 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('tişört arıyorum'), 'tişört arıyorum');
         $state = $tools->mergeState($state, $tools->extractFilters('1000 TL altı'), '1000 TL altı');
@@ -49,7 +50,7 @@ class ConversationFlowTest extends TestCase
     {
         Category::create(['name' => 'Tişört', 'slug' => 'tisort', 'is_active' => true]);
         $sporAyakkabi = Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'spor-ayakkabi', 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('tişört arıyorum'), 'tişört arıyorum');
         $state = $tools->mergeState($state, $tools->extractFilters('1000 TL altı'), '1000 TL altı');
@@ -63,7 +64,7 @@ class ConversationFlowTest extends TestCase
     public function test_merge_state_resets_on_bastan_basla_phrase(): void
     {
         Category::create(['name' => 'Tişört', 'slug' => 'tisort', 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState(
             $this->emptyState(),
@@ -86,7 +87,7 @@ class ConversationFlowTest extends TestCase
     {
         $headphones = Category::create(['name' => 'Kulaklık', 'slug' => 'kulaklik', 'is_active' => true]);
         $this->createProduct($headphones, 'Sony Kablosuz Kulaklık');
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('kulaklık arıyorum'), 'kulaklık arıyorum');
         $result = $tools->decideNextStep($state);
@@ -103,7 +104,7 @@ class ConversationFlowTest extends TestCase
         $erkek = Category::create(['name' => 'Erkek', 'slug' => 'erkek', 'is_active' => true]);
         $kadinTshirt = Category::create(['name' => 'Tişört', 'slug' => 'kadin-tisort', 'parent_id' => $kadin->id, 'is_active' => true]);
         $erkekTshirt = Category::create(['name' => 'Tişört', 'slug' => 'erkek-tisort', 'parent_id' => $erkek->id, 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('tişört arıyorum'), 'tişört arıyorum');
         $result = $tools->decideNextStep($state);
@@ -123,7 +124,7 @@ class ConversationFlowTest extends TestCase
         $erkekAyakkabi = Category::create(['name' => 'Erkek Ayakkabı', 'slug' => 'erkek-ayakkabi', 'is_active' => true]);
         $kadinSpor = Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'kadin-spor-ayakkabi', 'parent_id' => $kadinAyakkabi->id, 'is_active' => true]);
         $erkekSpor = Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'erkek-spor-ayakkabi', 'parent_id' => $erkekAyakkabi->id, 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('spor ayakkabı arıyorum'), 'spor ayakkabı arıyorum');
         $result = $tools->decideNextStep($state);
@@ -139,7 +140,7 @@ class ConversationFlowTest extends TestCase
     {
         $erkekTshirt = Category::create(['name' => 'Erkek Tişört', 'slug' => 'erkek-tisort-leaf', 'is_active' => true]);
         $this->createProduct($erkekTshirt, 'DeFacto Erkek Tişört');
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = array_merge($this->emptyState(), [
             'category_candidates' => [['id' => $erkekTshirt->id, 'name' => 'Erkek Tişört']],
@@ -158,7 +159,7 @@ class ConversationFlowTest extends TestCase
         $erkek = Category::create(['name' => 'Erkek', 'slug' => 'erkek', 'is_active' => true]);
         $kadinTshirt = Category::create(['name' => 'Tişört', 'slug' => 'kadin-tisort', 'parent_id' => $kadin->id, 'is_active' => true]);
         $erkekTshirt = Category::create(['name' => 'Tişört', 'slug' => 'erkek-tisort', 'parent_id' => $erkek->id, 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = array_merge($this->emptyState(), [
             'category_candidates' => [
@@ -182,7 +183,7 @@ class ConversationFlowTest extends TestCase
         $erkek = Category::create(['name' => 'Erkek', 'slug' => 'erkek', 'is_active' => true]);
         $kadinTshirt = Category::create(['name' => 'Tişört', 'slug' => 'kadin-tisort', 'parent_id' => $kadin->id, 'is_active' => true]);
         Category::create(['name' => 'Tişört', 'slug' => 'erkek-tisort', 'parent_id' => $erkek->id, 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('kadın tişört'), 'kadın tişört');
 
@@ -202,7 +203,7 @@ class ConversationFlowTest extends TestCase
     $erkekAyakkabi = Category::create(['name' => 'Erkek Ayakkabı', 'slug' => 'ayakkabi-canta-2-erkek', 'parent_id' => $ayakkabiCanta->id, 'is_active' => true]);
     $kadinSpor = Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'ayakkabi-canta-2-kadin-spor', 'parent_id' => $kadinAyakkabi->id, 'is_active' => true]);
     Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'ayakkabi-canta-2-erkek-spor', 'parent_id' => $erkekAyakkabi->id, 'is_active' => true]);
-    $tools = new ChatTools();
+    $tools = $this->storeTools();
 
     // "spor" kelimesi "kadın" ile "ayakkabı" arasına giriyor — düz tam-isim
     // substring kontrolü ("kadın ayakkabı" bitişik) burada kırılır, kelime
@@ -227,7 +228,7 @@ class ConversationFlowTest extends TestCase
         $parent = Category::create(['name' => 'Ayakkabı & Çanta', 'slug' => 'ayakkabi-canta', 'is_active' => true]);
         $kadinAyakkabi = Category::create(['name' => 'Kadın Ayakkabı', 'slug' => 'kadin-ayakkabi', 'parent_id' => $parent->id, 'is_active' => true]);
         $erkekAyakkabi = Category::create(['name' => 'Erkek Ayakkabı', 'slug' => 'erkek-ayakkabi', 'parent_id' => $parent->id, 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $filters = $tools->extractFilters('ayakkabı getir');
 
@@ -253,7 +254,7 @@ class ConversationFlowTest extends TestCase
         $canta = Category::create(['name' => 'Çanta', 'slug' => 'canta', 'is_active' => true]);
         $sirtCantasi = Category::create(['name' => 'Sırt Çantası', 'slug' => 'canta-sirt', 'parent_id' => $canta->id, 'is_active' => true]);
         $elCantasi = Category::create(['name' => 'El Çantası', 'slug' => 'canta-el', 'parent_id' => $canta->id, 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('çanta arıyorum'), 'çanta arıyorum');
         $result = $tools->decideNextStep($state);
@@ -274,7 +275,7 @@ class ConversationFlowTest extends TestCase
         $erkek = Category::create(['name' => 'Erkek', 'slug' => 'erkek', 'is_active' => true]);
         $kadinTshirt = Category::create(['name' => 'Tişört', 'slug' => 'kadin-tisort', 'parent_id' => $kadin->id, 'is_active' => true]);
         $erkekTshirt = Category::create(['name' => 'Tişört', 'slug' => 'erkek-tisort', 'parent_id' => $erkek->id, 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $pendingQuestion = [
             'type' => 'gender',
@@ -314,7 +315,7 @@ class ConversationFlowTest extends TestCase
         public function test_kadin_tisort_message_narrows_in_four_level_tree(): void
         {
             $tree = $this->createGiyimTree();
-            $tools = new ChatTools();
+            $tools = $this->storeTools();
     
             // Tişört'ün direkt ebeveyni iki dalda da "Üst Giyim"; "Kadın" iki seviye yukarıda.
             $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('kadın tişört'), 'kadın tişört');
@@ -330,7 +331,7 @@ class ConversationFlowTest extends TestCase
         public function test_decide_next_step_asks_gender_question_in_four_level_tree(): void
         {
             $tree = $this->createGiyimTree();
-            $tools = new ChatTools();
+            $tools = $this->storeTools();
     
             $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('tişört arıyorum'), 'tişört arıyorum');
             $result = $tools->decideNextStep($state);
@@ -348,7 +349,7 @@ class ConversationFlowTest extends TestCase
         public function test_decide_next_step_extracts_gender_label_in_three_level_compound_tree(): void
         {
             $tree = $this->createShoeTree();
-            $tools = new ChatTools();
+            $tools = $this->storeTools();
     
             $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('spor ayakkabı arıyorum'), 'spor ayakkabı arıyorum');
             $result = $tools->decideNextStep($state);
@@ -363,7 +364,7 @@ class ConversationFlowTest extends TestCase
         public function test_ayakkabi_fallback_in_real_depth_tree_keeps_gender_level_candidates(): void
         {
             $tree = $this->createShoeTree();
-            $tools = new ChatTools();
+            $tools = $this->storeTools();
     
             $filters = $tools->extractFilters('ayakkabı getir');
     
@@ -390,7 +391,7 @@ class ConversationFlowTest extends TestCase
             $shoes = $this->createShoeTree();
             $this->createColoredProduct($shoes['kadinSpor'], 'Sarı Kadın Spor Ayakkabı', 'Sarı');
             $this->createColoredProduct($giyim['kadinTshirt'], 'Sarı Kadın Tişört', 'Sarı');
-            $tools = new ChatTools();
+            $tools = $this->storeTools();
     
             $state = $tools->mergeState(
                 $this->emptyState(),
@@ -443,7 +444,7 @@ class ConversationFlowTest extends TestCase
         $this->createColoredProduct($giyim['kadinTshirt'], 'Koton Kadın Tişört', 'Siyah', 500, 'Koton');
         $this->createColoredProduct($shoes['erkekSpor'], 'Nike Erkek Spor Ayakkabı', 'Beyaz', 500, 'Nike');
         $this->createColoredProduct($giyim['erkekTshirt'], 'Nike Erkek Tişört', 'Siyah', 5000, 'Nike');
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('nike 1000 tl altı'), 'nike 1000 tl altı');
         $state = $tools->mergeState($state, $tools->extractFilters('siyah olsun'), 'siyah olsun');
@@ -456,7 +457,7 @@ class ConversationFlowTest extends TestCase
     {
         $banyo = Category::create(['name' => 'Banyo Tekstili', 'slug' => 'banyo-tekstili', 'is_active' => true]);
         $this->createColoredProduct($banyo, 'Krem Havlu', 'Krem');
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $state = $tools->mergeState($this->emptyState(), $tools->extractFilters('el kremi arıyorum'), 'el kremi arıyorum');
 
@@ -476,7 +477,7 @@ class ConversationFlowTest extends TestCase
     $this->createColoredProduct($mont, 'Siyah Mont', 'Siyah');
     $this->createColoredProduct($sirtCantasi, 'Siyah Sırt Çantası', 'Siyah');
 
-    $tools = new ChatTools();
+    $tools = $this->storeTools();
 
     $state = $tools->mergeState(
         $this->emptyState(),

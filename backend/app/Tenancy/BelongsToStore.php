@@ -9,7 +9,7 @@ use LogicException;
 
 // Mimari revizyon 1: mağazaya ait model. Okumada StoreScope (bağlamdaki mağaza), yazmada:
 //   - store_id boşsa önce üst kayıttan (storeIdFromParent: varyant → ürün, mesaj → sohbet), yoksa bağlamdan doldurulur;
-//   - bağlam bir mağazaysa başka mağazaya (ya da siteye) satır yazılamaz — LogicException.
+//   - bağlam bir mağazaysa başka mağazaya satır yazılamaz — LogicException.
 trait BelongsToStore
 {
     public static function bootBelongsToStore(): void
@@ -25,10 +25,6 @@ trait BelongsToStore
 
             if ($context->isStore() && (int) $model->getAttribute('store_id') !== $context->id()) {
                 throw new LogicException(static::class.': bağlamdaki mağazadan ('.$context->id().') başka mağazaya satır yazılamaz.');
-            }
-
-            if ($context->isSite() && $model->getAttribute('store_id') !== null) {
-                throw new LogicException(static::class.': site bağlamında mağaza satırı yazılamaz.');
             }
         });
     }

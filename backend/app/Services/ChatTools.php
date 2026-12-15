@@ -2,19 +2,16 @@
 
 namespace App\Services;
 
-use App\Models\Cart;
 use App\Models\Category;
-use App\Models\Event;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Store;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
+use LogicException;
 
 class ChatTools
 {
-    // Katalog kapsamı: null = sitenin kataloğu (store_id boş, /api/chat), dolu = o mağazanın kataloğu (widget).
+    // Katalog kapsamı: o mağazanın kataloğu (forStore). Verilmemişse kataloğa bakan sorgu hata verir (scopeToStore).
     // Kategori/ürün okuyan her sorgu categories()/products() üzerinden geçer (risk i: mağazalar arası karışma).
     private ?int $storeId = null;
 
@@ -82,11 +79,15 @@ class ChatTools
         return $this->scopeToStore(Product::query());
     }
 
+    // Repo ayırma aşama 2 (2026-12-15): site kataloğu (store_id NULL) kalktı; katalog her zaman bir mağazanınki. Mağaza
+    // verilmeden kataloğa bakılırsa sessizce boş sonuç yerine yüksek sesli hata (bütün giriş noktaları forStore() çağırır).
     private function scopeToStore(Builder $query): Builder
     {
-        return $this->storeId === null
-            ? $query->whereNull('store_id')
-            : $query->where('store_id', $this->storeId);
+        if ($this->storeId === null) {
+            throw new LogicException('ChatTools: mağaza verilmedi (forStore).');
+        }
+
+        return $query->where('store_id', $this->storeId);
     }
 
     // Kapsamdaki aktif yaprak kategoriler: [id => "Kadın > Üst Giyim > Gömlek"], yola göre sıralı.
@@ -237,16 +238,16 @@ class ChatTools
         ];
     }
 
-    public function execute(string $name, array $arguments, ?User $user = null): array
+    // Sepet araçları (BROWSER_TOOLS) burada çalışmaz: widget onları browserAction() ile tarayıcı eylemine çevirir
+    // (repo ayırma aşama 2: sitenin sunucu sepeti kalktı).
+    public function execute(string $name, array $arguments): array
     {
         return match ($name) {
-            'search_products' => $this->searchProducts($arguments, $user),
+            'search_products' => $this->searchProducts($arguments),
             'list_categories' => $this->listCategories($arguments),
-            'get_product' => $this->getProduct($arguments, $user),
+            'get_product' => $this->getProduct($arguments),
             'check_stock' => $this->checkStock($arguments),
-            'get_cart' => $this->getCart($user),
-            'add_to_cart' => $this->addToCart($arguments, $user),
-            'remove_from_cart' => $this->removeFromCart($arguments, $user),
+            'get_cart', 'add_to_cart', 'remove_from_cart' => ['error' => 'Sepet tarayıcıda; bu araç sunucuda çalışmaz.'],
             default => ['error' => "Bilinmeyen tool: {$name}"],
         };
     }
@@ -312,7 +313,7 @@ class ChatTools
         ];
     }
 
-    private function searchProducts(array $args, ?User $user): array
+    private function searchProducts(array $args): array
     {
         $hasFilter = collect(['query', 'category_id', 'brand', 'color', 'min_price', 'max_price'])
             ->contains(fn (string $key) => isset($args[$key]) && $args[$key] !== '');
@@ -345,20 +346,8 @@ class ChatTools
 
         // Mimari revizyon 4: modelin serbest metin sorgusu ("query") kelimeyle hiçbir ürüne uymadıysa mağazanın vektörlerinde
         // hibrit arama; diğer argümanlar (kategori, marka, renk, fiyat) yine süzgeç.
-        if ($products->isEmpty() && ! empty($args['query']) && is_string($args['query']) && $this->storeId !== null) {
+        if ($products->isEmpty() && ! empty($args['query']) && is_string($args['query'])) {
             $products = collect($this->semanticFallback($args));
-        }
-
-        if ($user) {
-            Event::create([
-                'user_id' => $user->id,
-                'event' => 'search',
-                'metadata' => [
-                    'query' => $args['query'] ?? null,
-                    'category_id' => $args['category_id'] ?? null,
-                    'source' => 'chat',
-                ],
-            ]);
         }
 
         return ['products' => $products->all()];
@@ -405,7 +394,7 @@ class ChatTools
             ->all();
     }
 
-    // store_id: stockQuantityKnown() ve sepet alanları için; external_id: tarayıcıdaki sepet isteği için;
+    // store_id: ürünün mağazası (BelongsToStore); external_id: tarayıcıdaki sepet isteği için;
     // image_url, page_url, requires_product_page: mağaza kartının fotoğrafı ve ürün sayfası (06 Tur 5b).
     private const CARD_COLUMNS = ['id', 'store_id', 'external_id', 'category_id', 'name', 'brand', 'color', 'price', 'stock',
         'image_url', 'page_url', 'requires_product_page', 'price_requires_login', 'discount_price', 'not_for_sale'];
@@ -435,7 +424,7 @@ class ChatTools
     }
 
     // Gece işi 7c-2: mağaza ürününde fiyatı bayi girişine bağlıysa ya da 0 / boşsa kartta fiyat yok (null); "0,00 TL"
-    // yazılmaz. Site kartı (store_id null) değişmez.
+    // yazılmaz.
     public const PRICE_REQUIRES_LOGIN_REPLY = 'Bu ürünün fiyatı bayi girişiyle görünüyor; sohbetten sepete eklenemiyor.';
 
     // Gün işi G3: satışa kapalı ürün (kartta fiyat ve "Sepete ekle" yok).
@@ -443,10 +432,6 @@ class ChatTools
 
     private static function cardPrice(Product $product): mixed
     {
-        if ($product->store_id === null) {
-            return $product->price;
-        }
-
         return $product->price_requires_login || $product->not_for_sale || (float) $product->price <= 0 ? null : $product->price;
     }
 
@@ -463,15 +448,11 @@ class ChatTools
     }
 
     // 06: mağaza ürününde tarayıcıdaki sepete ekleme için platformdaki kimlikler ve varyantlar (id = platformun
-    // varyant kimliği). Site kartı değişmez (/api/chat ve React sitesi). Varyantın kendi fiyatı yoksa ürünün fiyatı.
+    // varyant kimliği). Varyantın kendi fiyatı yoksa ürünün fiyatı.
     // Tur 5b: fotoğraf, ürün sayfası (mağaza içindeki göreli yol) ve seçimin ürün sayfasında yapılması gerekip
     // gerekmediği; json mağazada fotoğraf ve sayfa yok (null). Modele giden ürün listesi bu alanları almaz.
     private function cartFields(Product $product): array
     {
-        if ($product->store_id === null) {
-            return [];
-        }
-
         // Kart sorgusunda yüklenmediyse (get_product, sepet aksiyonu) aynı sırayla yüklenir.
         $product->loadMissing(['variants' => fn ($query) => $query->orderBy('id')]);
 
@@ -751,7 +732,7 @@ class ChatTools
         return null;
     }
 
-    private function getProduct(array $args, ?User $user): array
+    private function getProduct(array $args): array
     {
         if (empty($args['product_id'])) {
             return ['error' => 'product_id gerekli.'];
@@ -761,14 +742,6 @@ class ChatTools
 
         if (! $product) {
             return ['error' => 'Ürün bulunamadı.'];
-        }
-
-        if ($user) {
-            Event::create([
-                'user_id' => $user->id,
-                'event' => 'product_view',
-                'metadata' => ['product_id' => $product->id, 'source' => 'chat'],
-            ]);
         }
 
         $data = $product->toArray();
@@ -800,122 +773,6 @@ class ChatTools
             // Ürün kartlarıyla aynı kaynak (Product::stockQuantityKnown()); false ise adet söylenmez.
             'stock_quantity_known' => $product->stockQuantityKnown(),
         ];
-    }
-
-    private function getCart(?User $user): array
-    {
-        if (! $user) {
-            return ['error' => 'Kullanıcı doğrulanamadı.'];
-        }
-
-        $cart = Cart::with('items.product')->where('user_id', $user->id)->first();
-
-        if (! $cart || $cart->items->isEmpty()) {
-            return ['items' => [], 'total' => 0];
-        }
-
-        $items = $cart->items->map(function ($item) {
-            return [
-                'product_id' => $item->product_id,
-                'name' => $item->product->name,
-                'quantity' => $item->quantity,
-                'unit_price' => $item->product->price,
-                'subtotal' => $item->quantity * $item->product->price,
-            ];
-        });
-
-        return [
-            'items' => $items->toArray(),
-            'total' => $items->sum('subtotal'),
-        ];
-    }
-
-    private function addToCart(array $args, ?User $user): array
-    {
-        if (! $user) {
-            return ['error' => 'Kullanıcı doğrulanamadı.'];
-        }
-
-        if (empty($args['product_id'])) {
-            return ['error' => 'product_id gerekli.'];
-        }
-
-        $product = $this->products()->where('is_active', true)->find($args['product_id']);
-
-        if (! $product) {
-            return ['error' => 'Ürün bulunamadı.'];
-        }
-
-        $quantity = $args['quantity'] ?? 1;
-
-        $result = DB::transaction(function () use ($user, $product, $quantity) {
-            $cart = Cart::where('user_id', $user->id)->lockForUpdate()->first();
-
-            if (! $cart) {
-                $cart = Cart::create(['user_id' => $user->id]);
-            }
-
-            $item = $cart->items()->where('product_id', $product->id)->first();
-            $currentQuantity = $item ? $item->quantity : 0;
-
-            if ($currentQuantity + $quantity > $product->stock) {
-                return ['error' => true];
-            }
-
-            if ($item) {
-                $item->increment('quantity', $quantity);
-            } else {
-                $cart->items()->create([
-                    'product_id' => $product->id,
-                    'quantity' => $quantity,
-                ]);
-            }
-
-            return ['error' => false];
-        });
-
-        if ($result['error']) {
-            return ['error' => "Stokta yeterli ürün yok. Mevcut stok: {$product->stock}"];
-        }
-
-        Event::create([
-            'user_id' => $user->id,
-            'event' => 'add_to_cart',
-            'metadata' => ['product_id' => $product->id, 'quantity' => $quantity, 'source' => 'chat'],
-        ]);
-
-        return ['message' => "{$product->name} sepete eklendi.", 'quantity' => $quantity];
-    }
-
-    private function removeFromCart(array $args, ?User $user): array
-    {
-        if (! $user) {
-            return ['error' => 'Kullanıcı doğrulanamadı.'];
-        }
-
-        if (empty($args['product_id'])) {
-            return ['error' => 'product_id gerekli.'];
-        }
-
-        $cart = Cart::where('user_id', $user->id)->first();
-
-        if (! $cart) {
-            return ['error' => 'Sepet bulunamadı.'];
-        }
-
-        $deleted = $cart->items()->where('product_id', $args['product_id'])->delete();
-
-        if (! $deleted) {
-            return ['error' => 'Bu ürün sepetinde yok.'];
-        }
-
-        Event::create([
-            'user_id' => $user->id,
-            'event' => 'remove_from_cart',
-            'metadata' => ['product_id' => (int) $args['product_id'], 'source' => 'chat'],
-        ]);
-
-        return ['message' => 'Ürün sepetten çıkarıldı.'];
     }
 
     private function listCategories(array $args): array
@@ -997,7 +854,7 @@ class ChatTools
         }
 
         // 7c-2: fiyat süzgecinde fiyatı gizli (bayi girişi) ve fiyatı 0 / boş mağaza ürünleri yer almaz; G3: satışa kapalılar da.
-        if ((! empty($args['min_price']) || ! empty($args['max_price'])) && $this->storeId !== null) {
+        if (! empty($args['min_price']) || ! empty($args['max_price'])) {
             $query->where('price', '>', 0)->where('price_requires_login', false)->where('not_for_sale', false);
         }
 

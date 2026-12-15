@@ -686,6 +686,46 @@ step/approve; başarısız adım konsola bir kez] → `trackChatOrder` → `flus
 IntentRouter: `RULES` sırasıyla adımlar → cevap veren adımın adı `chat_messages.route`. `chat:catalog-eval`: işlem aç → sohbet
 oluştur → (before + cümle) `MessagePipeline` (EvalChatModel) → cevap + route + hafıza + guard → beklenti → işlemi geri al.
 
+## 16. Veritabanı (repo ayırma aşama 2, 2026-12-15)
+
+Asistan ve projenin eski e-ticaret sitesi artık **ayrı veritabanlarında, ayrı Docker projelerinde** çalışıyor. Bu belgenin
+önceki bölümlerinde geçen girişli `/api/chat`, sunucu sepeti (`carts` / `cart_items`), `/api/products` / `/api/categories`,
+"site bağlamı" (`runAsSite`, `store_id IS NULL`) ve `UseSiteCatalog` bu tarihte kalktı (KARARLAR.md → "Repo ayırma — aşama 2").
+
+```
+ Asistan (bu repo, backend/)                         Site (~/Projeler/eticaret-sitesi, ayrı repo)
+ Compose projesi: backend                            Compose projesi: eticaret (.env: COMPOSE_PROJECT_NAME)
+ ┌──────────────────────────────────┐                ┌──────────────────────────────────┐
+ │ laravel.test  :80                │                │ laravel.test  :8090              │
+ │ pgsql (pgvector) :5432           │                │ pgsql (postgres:18) :5434        │
+ │ redis :6379                      │                │ redis :6381                      │
+ └──────────────────────────────────┘                └──────────────────────────────────┘
+        ▲ widget (/api/widget/*)                            ▲ React sitesi :5174
+        └──────────── Ollama (Mac, host.docker.internal:11434) ──────┘  (ikisi de kullanır)
+```
+
+**Asistanın tabloları** — her satır bir mağazanın (`store_id` → `stores`):
+
+| Grup | Tablolar | `store_id` |
+|---|---|---|
+| Mağaza | `stores`, `store_origins` | — / zorunlu |
+| Katalog | `categories`, `products`, `product_variants` | zorunlu, zorunlu, boş olabilir (üst kayıttan dolar) |
+| Arama / RAG | `product_embeddings` (pgvector), `store_documents` | zorunlu |
+| Sohbet | `chat_conversations` (ziyaretçi `visitor_id` zorunlu, üye `member_id`), `chat_messages`, `chat_traces` | zorunlu, zorunlu, boş olabilir |
+| Olay ve profil | `widget_events`, `visitor_profiles` | zorunlu |
+| Laravel altyapısı | `migrations`, `sessions` (oturum sürücüsü `database`), `cache` / `cache_locks`, `jobs` / `job_batches` / `failed_jobs` | — |
+
+- **Kural:** `store_id` NULL satır yok (categories, products, chat_conversations, chat_messages'ta `NOT NULL`). Sorgular
+  `StoreContext` (mağaza / yok) ve `BelongsToStore` ile süzülür (13.1); `ChatTools` mağazasız kataloğa bakarsa hata verir.
+- **Sitenin tabloları** (`users`, `carts`, `cart_items`, `orders`, `order_items`, `addresses`, `favorites`, `events`,
+  `personal_access_tokens`, `password_reset_tokens`) ve site kataloğu / sohbetleri (`store_id` NULL satırlar) sitenin kendi
+  veritabanına kopyalandı, asistandan silindi (migration `2026_12_15_000001_remove_site_tables_and_rows`). Sıfırdan
+  kurulumda bu tablolar hiç oluşmaz.
+- **Cache ve kuyruk** Redis'te; `cache` / `jobs` tabloları sürücü `database`'e dönerse diye duruyor, başarısız işler
+  `failed_jobs`'a yazılır.
+- **Yedek:** ayırma öncesi tam döküm `~/desktop/projeler/yedek/ayirma-oncesi-20261215-1033.dump` (repoda değil; kişisel veri
+  içerir). Migration'ın `down()`'u veriyi geri getirmez; dönüş yolu bu yedek.
+
 
 
 typsense çekilecek ürünler 

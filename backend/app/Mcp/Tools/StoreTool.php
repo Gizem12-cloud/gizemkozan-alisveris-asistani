@@ -15,8 +15,8 @@ use Laravel\Mcp\Server\Tool;
 
 // Mimari revizyon 6 (2026-11-24): MCP araçlarının ortak tabanı — HEPSİ SALT OKUMA ve MAĞAZA BAZLI.
 //   - Mağaza "magaza" parametresinden (yoksa services.mcp.default_store); aktif olmayan / olmayan mağaza → hata.
-//   - Araç gövdesi o mağazanın bağlamında (StoreContext::run) çalışır: Eloquent sorguları başka mağazayı ve sitenin
-//     (store_id NULL) satırlarını göremez; ham SQL'ler store_id'yi açıkça alır.
+//   - Araç gövdesi o mağazanın bağlamında (StoreContext::run) çalışır: Eloquent sorguları başka mağazayı göremez;
+//     ham SQL'ler store_id'yi açıkça alır.
 //   - Gün aralığı: "gun" (son N gün, 1-365, varsayılan 30) ya da "baslangic" / "bitis" (YYYY-AA-GG).
 abstract class StoreTool extends Tool
 {

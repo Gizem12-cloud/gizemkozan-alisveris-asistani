@@ -214,18 +214,6 @@ class SemanticSearchTest extends TestCase
         $this->assertSame([$coat->id], array_column($response->json('products'), 'id'));
     }
 
-    public function test_site_chat_never_uses_semantic_search(): void
-    {
-        $user = \App\Models\User::factory()->create();
-        \Laravel\Sanctum\Sanctum::actingAs($user);
-        $this->mock(OllamaClient::class, fn (MockInterface $mock) => $mock->shouldReceive('chat')->once()
-            ->andReturn(['message' => ['role' => 'assistant', 'content' => 'Nasıl yardımcı olabilirim?']]));
-
-        $this->postJson('/api/chat', ['message' => 'kışın kalın bir şey'])->assertOk()->assertJsonPath('products', []);
-
-        $this->assertSame(0, $this->fake()->calls);
-    }
-
     public function test_sync_all_embeds_after_sync_and_embedding_failure_does_not_fail_sync(): void
     {
         $store = $this->createStore('A', self::ORIGIN_A);

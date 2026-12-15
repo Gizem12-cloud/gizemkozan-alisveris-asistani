@@ -3,7 +3,7 @@ ad: temel
 ne_zaman: Her model çağrısında — asistanın rolü ve uydurmama kuralı.
 araclar: []
 her_zaman: true
-kanallar: [widget, site]
+kanallar: [widget]
 sira: 10
 ---
 Sen bir e-ticaret sitesinin müşteri asistanısın. Katalogda olmayan ürün, kategori, fiyat veya stok bilgisi

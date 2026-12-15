@@ -2,15 +2,14 @@
 
 namespace Tests\Feature;
 
+use Tests\Concerns\UsesTestStore;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\OllamaClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Tests\Concerns\CreatesCatalogTrees;
 use Tests\TestCase;
@@ -18,25 +17,25 @@ use Tests\TestCase;
 class ChatFieldsFlowTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesTestStore;
     use CreatesCatalogTrees;
 
     private const ORIGIN = 'https://magaza-a.test';
     private const VISITOR = '0f8e2c6a-4b1d-4c3e-9a7f-2d5b8e1c4a90';
 
-    // "1000 TL altı tişört" → Kadın / Erkek? → "kadın": fiyat ve tür korunur (site kataloğu, 4 seviye).
-    public function test_api_chat_gender_answer_keeps_price_filter(): void
+    // "1000 TL altı tişört" → Kadın / Erkek? → "kadın": fiyat ve tür korunur (4 seviyeli ağaç; eskiden sitenin /api/chat'i, 2026-12-15'ten beri test mağazası + widget).
+    public function test_deep_tree_gender_answer_keeps_price_filter(): void
     {
-        Sanctum::actingAs(User::factory()->create());
         $tree = $this->createClothingTree(deep: true);
         $cheap = $this->createColoredProduct($tree['kadinTisort'], 'Kadın Basic Tişört', 'Beyaz', 500);
         $this->createColoredProduct($tree['kadinTisort'], 'Kadın Premium Tişört', 'Beyaz', 1500);
         $this->createColoredProduct($tree['erkekTisort'], 'Erkek Basic Tişört', 'Beyaz', 500);
         $this->mockHarmlessOllama();
 
-        $first = $this->postJson('/api/chat', ['message' => '1000 TL altı tişört']);
+        $first = $this->widgetChat(['message' => '1000 TL altı tişört']);
         $first->assertOk()->assertJsonPath('question.type', 'gender');
 
-        $second = $this->postJson('/api/chat', [
+        $second = $this->widgetChat([
             'message' => 'kadın',
             'conversation_id' => $first->json('conversation_id'),
         ]);

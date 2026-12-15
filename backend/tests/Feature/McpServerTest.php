@@ -55,7 +55,7 @@ class McpServerTest extends TestCase
         [$a, $b] = [$this->store('A'), $this->store('B')];
         $own = $this->product($a, 'Keten Gömlek');
         $this->product($b, 'Keten Gömlek');
-        $this->product(null, 'Keten Gömlek'); // site
+        $this->product($this->store('C'), 'Keten Gömlek'); // eskiden site ürünü (store_id NULL); site ayrıldı (2026-12-15)
 
         $response = MagazaServer::tool(UrunAra::class, ['magaza' => $a->id, 'sorgu' => 'keten']);
 

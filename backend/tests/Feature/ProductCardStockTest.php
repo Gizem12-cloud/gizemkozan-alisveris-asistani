@@ -5,11 +5,9 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\OllamaClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
@@ -30,19 +28,6 @@ class ProductCardStockTest extends TestCase
             ->assertOk()
             ->assertJsonPath('products.0.id', $product->id)
             ->assertJsonPath('products.0.stock_quantity_known', false);
-    }
-
-    public function test_api_chat_card_of_site_product_keeps_stock_quantity(): void
-    {
-        $product = $this->createProduct(null, stock: 7);
-        $this->mockHarmlessOllama();
-        Sanctum::actingAs(User::factory()->create());
-
-        $this->postJson('/api/chat', ['message' => 'kulaklık arıyorum'])
-            ->assertOk()
-            ->assertJsonPath('products.0.id', $product->id)
-            ->assertJsonPath('products.0.stock', 7)
-            ->assertJsonPath('products.0.stock_quantity_known', true);
     }
 
     public function test_widget_get_product_card_marks_stock_quantity_as_unknown(): void
@@ -77,7 +62,6 @@ class ProductCardStockTest extends TestCase
         return $store;
     }
 
-    // $store null → sitenin kataloğu.
     private function createProduct(?Store $store, int $stock): Product
     {
         $category = Category::create([

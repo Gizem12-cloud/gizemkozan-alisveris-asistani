@@ -2,16 +2,14 @@
 
 namespace Tests\Feature;
 
+use Tests\Concerns\UsesTestStore;
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\User;
 use App\Services\OllamaClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Tests\TestCase;
 use Tests\Concerns\CreatesCatalogTrees;
-use App\Models\Cart;
 use App\Models\ChatConversation;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -21,11 +19,11 @@ use GuzzleHttp\Psr7\Response as Psr7Response;
 class ChatControllerTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesTestStore;
     use CreatesCatalogTrees;
 
     public function test_category_with_no_distinguishing_features_shows_products_directly(): void
     {
-        Sanctum::actingAs(User::factory()->create());
 
         $headphones = Category::create([
             'name' => 'Kulaklık',
@@ -50,7 +48,7 @@ class ChatControllerTest extends TestCase
             ]);
         });
 
-        $response = $this->postJson('/api/chat', ['message' => 'Kulaklık arıyorum']);
+        $response = $this->widgetChat(['message' => 'Kulaklık arıyorum']);
 
         $response
             ->assertOk()
@@ -61,10 +59,9 @@ class ChatControllerTest extends TestCase
 
     public function test_it_rejects_a_category_that_is_not_in_the_catalog(): void
     {
-        Sanctum::actingAs(User::factory()->create());
         $this->mockToolCall('search_products', ['category_id' => 999999]);
 
-        $this->postJson('/api/chat', ['message' => 'Bir ürün öner'])
+        $this->widgetChat(['message' => 'Bir ürün öner'])
             ->assertOk()
             ->assertJsonPath('reply', 'Geçersiz kategori seçildi.')
             ->assertJsonCount(0, 'products');
@@ -72,10 +69,9 @@ class ChatControllerTest extends TestCase
 
     public function test_it_does_not_return_random_products_for_an_unfiltered_search(): void
     {
-        Sanctum::actingAs(User::factory()->create());
         $this->mockToolCall('search_products', []);
 
-        $this->postJson('/api/chat', ['message' => 'Bana bir ürün öner'])
+        $this->widgetChat(['message' => 'Bana bir ürün öner'])
             ->assertOk()
             ->assertJsonPath('reply', 'Hangi kategoride veya ne tür bir ürün aradığını belirtir misin?')
             ->assertJsonCount(0, 'products');
@@ -83,7 +79,6 @@ class ChatControllerTest extends TestCase
 
     public function test_it_does_not_return_unverified_product_text_without_a_tool_call(): void
     {
-        Sanctum::actingAs(User::factory()->create());
 
         $this->mock(OllamaClient::class, function (MockInterface $mock): void {
             $mock->shouldReceive('chat')->once()->andReturn([
@@ -94,7 +89,7 @@ class ChatControllerTest extends TestCase
             ]);
         });
 
-        $this->postJson('/api/chat', ['message' => 'Bana telefon öner'])
+        $this->widgetChat(['message' => 'Bana telefon öner'])
             ->assertOk()
             ->assertJsonPath(
                 'reply',
@@ -105,7 +100,6 @@ class ChatControllerTest extends TestCase
 
     public function test_price_filtered_category_message_returns_only_matching_priced_product(): void
     {
-        Sanctum::actingAs(User::factory()->create());
 
         $headphones = Category::create([
             'name' => 'Kulaklık',
@@ -146,7 +140,7 @@ class ChatControllerTest extends TestCase
             ]);
         });
 
-        $response = $this->postJson('/api/chat', ['message' => '1000 TL altı kulaklık']);
+        $response = $this->widgetChat(['message' => '1000 TL altı kulaklık']);
 
         $response
             ->assertOk()
@@ -158,7 +152,6 @@ class ChatControllerTest extends TestCase
     
     public function test_ambiguous_category_message_returns_question_payload_via_api(): void
     {
-        Sanctum::actingAs(User::factory()->create());
 
         $kadin = Category::create(['name' => 'Kadın', 'slug' => 'kadin', 'is_active' => true]);
         $erkek = Category::create(['name' => 'Erkek', 'slug' => 'erkek', 'is_active' => true]);
@@ -171,7 +164,7 @@ class ChatControllerTest extends TestCase
             ]);
         });
 
-        $response = $this->postJson('/api/chat', ['message' => 'tişört almak istiyorum']);
+        $response = $this->widgetChat(['message' => 'tişört almak istiyorum']);
 
         $response
             ->assertOk()
@@ -188,7 +181,6 @@ class ChatControllerTest extends TestCase
 
     public function test_gender_reply_after_tisort_question_returns_only_matching_gender_products(): void
     {
-        Sanctum::actingAs(User::factory()->create());
 
         $kadin = Category::create(['name' => 'Kadın', 'slug' => 'kadin', 'is_active' => true]);
         $erkek = Category::create(['name' => 'Erkek', 'slug' => 'erkek', 'is_active' => true]);
@@ -204,12 +196,12 @@ class ChatControllerTest extends TestCase
             ]);
         });
 
-        $first = $this->postJson('/api/chat', ['message' => 'tişört almak istiyorum']);
+        $first = $this->widgetChat(['message' => 'tişört almak istiyorum']);
         $first->assertOk()->assertJsonPath('question.type', 'gender');
 
         $conversationId = $first->json('conversation_id');
 
-        $second = $this->postJson('/api/chat', [
+        $second = $this->widgetChat([
             'message' => 'erkek',
             'conversation_id' => $conversationId,
         ]);
@@ -224,7 +216,6 @@ class ChatControllerTest extends TestCase
 
     public function test_kadin_tisort_then_price_followup_returns_filtered_products(): void
 {
-    Sanctum::actingAs(User::factory()->create());
 
     $giyim = Category::create(['name' => 'Giyim', 'slug' => 'giyim', 'is_active' => true]);
     $kadin = Category::create(['name' => 'Kadın', 'slug' => 'giyim-kadin', 'parent_id' => $giyim->id, 'is_active' => true]);
@@ -264,11 +255,11 @@ class ChatControllerTest extends TestCase
         ]);
     });
 
-    $first = $this->postJson('/api/chat', ['message' => 'kadın tişört']);
+    $first = $this->widgetChat(['message' => 'kadın tişört']);
     $first->assertOk();
     $conversationId = $first->json('conversation_id');
 
-    $second = $this->postJson('/api/chat', [
+    $second = $this->widgetChat([
         'message' => '3000 tl altı olsun',
         'conversation_id' => $conversationId,
     ]);
@@ -281,7 +272,6 @@ class ChatControllerTest extends TestCase
 
 public function test_color_only_message_across_multiple_categories_lists_categories_not_products(): void
 {
-    Sanctum::actingAs(User::factory()->create());
 
     $giyim = $this->createGiyimTree();
     $shoes = $this->createShoeTree();
@@ -290,7 +280,7 @@ public function test_color_only_message_across_multiple_categories_lists_categor
     $this->createColoredProduct($giyim['erkekTshirt'], 'Siyah Erkek Tişört', 'Siyah');
     $this->mockHarmlessOllama();
 
-    $response = $this->postJson('/api/chat', ['message' => 'sarı renk ürün var mı']);
+    $response = $this->widgetChat(['message' => 'sarı renk ürün var mı']);
 
     $response->assertOk()->assertJsonCount(0, 'products');
 
@@ -303,7 +293,6 @@ public function test_color_only_message_across_multiple_categories_lists_categor
 
 public function test_color_only_message_within_single_category_returns_products_directly(): void
 {
-    Sanctum::actingAs(User::factory()->create());
 
     $giyim = $this->createGiyimTree();
     $sariTshirt = $this->createColoredProduct($giyim['kadinTshirt'], 'Sarı Kadın Tişört', 'Sarı');
@@ -311,7 +300,7 @@ public function test_color_only_message_within_single_category_returns_products_
     $this->createColoredProduct($giyim['erkekTshirt'], 'Siyah Erkek Tişört', 'Siyah');
     $this->mockHarmlessOllama();
 
-    $response = $this->postJson('/api/chat', ['message' => 'sarı renk ürün var mı']);
+    $response = $this->widgetChat(['message' => 'sarı renk ürün var mı']);
 
     // Tek aday (Kadın Tişört) → ürünler; renk filtresi siyah tişörtü dışarıda bırakmalı.
     $response
@@ -323,14 +312,13 @@ public function test_color_only_message_within_single_category_returns_products_
 
 public function test_color_only_message_labels_same_name_categories_by_diverging_node(): void
 {
-    Sanctum::actingAs(User::factory()->create());
 
     $giyim = $this->createGiyimTree();
     $this->createColoredProduct($giyim['kadinTshirt'], 'Sarı Kadın Tişört', 'Sarı');
     $this->createColoredProduct($giyim['erkekTshirt'], 'Sarı Erkek Tişört', 'Sarı');
     $this->mockHarmlessOllama();
 
-    $response = $this->postJson('/api/chat', ['message' => 'sarı renk ürün var mı']);
+    $response = $this->widgetChat(['message' => 'sarı renk ürün var mı']);
 
     $response->assertOk()->assertJsonCount(0, 'products');
 
@@ -342,7 +330,6 @@ public function test_color_only_message_labels_same_name_categories_by_diverging
 
 public function test_brand_only_message_then_price_followup_keeps_brand_in_state(): void
 {
-    Sanctum::actingAs(User::factory()->create());
 
     $shoes = Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'spor-ayakkabi', 'is_active' => true]);
 
@@ -376,11 +363,11 @@ public function test_brand_only_message_then_price_followup_keeps_brand_in_state
         ]);
     });
 
-    $first = $this->postJson('/api/chat', ['message' => 'nike']);
+    $first = $this->widgetChat(['message' => 'nike']);
     $first->assertOk();
     $conversationId = $first->json('conversation_id');
 
-    $second = $this->postJson('/api/chat', [
+    $second = $this->widgetChat([
         'message' => '1000 TL altı olsun',
         'conversation_id' => $conversationId,
     ]);
@@ -393,7 +380,6 @@ public function test_brand_only_message_then_price_followup_keeps_brand_in_state
 
 public function test_misspelled_category_shows_did_you_mean_note_and_products(): void
 {
-    Sanctum::actingAs(User::factory()->create());
 
     $elektronik = Category::create(['name' => 'Elektronik', 'slug' => 'elektronik', 'is_active' => true]);
     $goruntuSes = Category::create(['name' => 'Görüntü & Ses', 'slug' => 'elektronik-goruntu-ses', 'parent_id' => $elektronik->id, 'is_active' => true]);
@@ -402,7 +388,7 @@ public function test_misspelled_category_shows_did_you_mean_note_and_products():
     $headphone = $this->createColoredProduct($kulaklik, 'Sony Kablosuz Kulaklık', 'Siyah', 500, 'Sony');
     $this->mockHarmlessOllama();
 
-    $response = $this->postJson('/api/chat', ['message' => 'kulaklk arıyorum']);
+    $response = $this->widgetChat(['message' => 'kulaklk arıyorum']);
 
     $response
         ->assertOk()
@@ -412,90 +398,6 @@ public function test_misspelled_category_shows_did_you_mean_note_and_products():
     $reply = $response->json('reply');
     $this->assertStringContainsString('demek istedin', $reply);
     $this->assertStringContainsString('Kulaklık', $reply);
-}
-
-public function test_cart_question_returns_cart_contents_without_calling_ollama(): void
-{
-    $user = User::factory()->create();
-    Sanctum::actingAs($user);
-
-    $shoes = Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'spor-ayakkabi', 'is_active' => true]);
-    $product = $this->createProduct($shoes, 'Nike Air Spor Ayakkabı');
-
-    $cart = Cart::create(['user_id' => $user->id]);
-    $cart->items()->create(['product_id' => $product->id, 'quantity' => 2]);
-
-    $this->mock(OllamaClient::class, function (MockInterface $mock): void {
-        $mock->shouldNotReceive('chat');
-    });
-
-    $response = $this->postJson('/api/chat', ['message' => 'sepetimde ne var']);
-
-    $response->assertOk();
-
-    $reply = $response->json('reply');
-    $this->assertStringContainsString('Sepetinde ürünler var', $reply);
-    $this->assertStringContainsString('5000', $reply);
-}
-
-public function test_cart_question_variant_phrases_all_resolve_without_ollama(): void
-{
-    $user = User::factory()->create();
-    Sanctum::actingAs($user);
-
-    $shoes = Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'spor-ayakkabi', 'is_active' => true]);
-    $product = $this->createProduct($shoes, 'Nike Air Spor Ayakkabı');
-
-    $cart = Cart::create(['user_id' => $user->id]);
-    $cart->items()->create(['product_id' => $product->id, 'quantity' => 1]);
-
-    $this->mock(OllamaClient::class, function (MockInterface $mock): void {
-        $mock->shouldNotReceive('chat');
-    });
-
-    foreach (['sepetimi göster', 'sepette neler var', 'sepetim içinde ne var', 'sepetim'] as $message) {
-        $conversation = ChatConversation::create(['user_id' => $user->id]);
-
-        $response = $this->postJson('/api/chat', [
-            'message' => $message,
-            'conversation_id' => $conversation->id,
-        ]);
-
-        $reply = $response->json('reply');
-        $this->assertStringContainsString('Sepetinde ürünler var', $reply, "Mesaj: {$message}");
-    }
-}
-
-public function test_empty_cart_question_returns_empty_message_without_calling_ollama(): void
-{
-    $user = User::factory()->create();
-    Sanctum::actingAs($user);
-    Cart::create(['user_id' => $user->id]);
-
-    $this->mock(OllamaClient::class, function (MockInterface $mock): void {
-        $mock->shouldNotReceive('chat');
-    });
-
-    $response = $this->postJson('/api/chat', ['message' => 'sepetimde ne var']);
-
-    $response->assertOk();
-    $this->assertStringContainsString('Sepetin boş', $response->json('reply'));
-}
-
-public function test_add_to_cart_phrase_does_not_trigger_cart_query_branch(): void
-{
-    Sanctum::actingAs(User::factory()->create());
-    $this->mockToolCall('add_to_cart', ['product_id' => 1, 'quantity' => 1]);
-
-    $this->postJson('/api/chat', ['message' => 'sepete ekle'])->assertOk();
-}
-
-public function test_remove_from_cart_phrase_does_not_trigger_cart_query_branch(): void
-{
-    Sanctum::actingAs(User::factory()->create());
-    $this->mockToolCall('remove_from_cart', ['product_id' => 1]);
-
-    $this->postJson('/api/chat', ['message' => 'sepetten çıkar'])->assertOk();
 }
 
     private function mockToolCall(string $name, array $arguments): void
@@ -518,7 +420,6 @@ public function test_remove_from_cart_phrase_does_not_trigger_cart_query_branch(
 
     public function test_ollama_connection_timeout_returns_friendly_reply_instead_of_500(): void
 {
-    Sanctum::actingAs(User::factory()->create());
 
     $this->mock(OllamaClient::class, function (MockInterface $mock): void {
         $mock->shouldReceive('chat')->once()->andThrow(
@@ -526,7 +427,7 @@ public function test_remove_from_cart_phrase_does_not_trigger_cart_query_branch(
         );
     });
 
-    $response = $this->postJson('/api/chat', ['message' => 'bugün deprem oldu']);
+    $response = $this->widgetChat(['message' => 'bugün deprem oldu']);
 
     $response->assertOk();
     $this->assertSame(
@@ -538,7 +439,6 @@ public function test_remove_from_cart_phrase_does_not_trigger_cart_query_branch(
 
 public function test_ollama_request_exception_returns_friendly_reply_instead_of_500(): void
 {
-    Sanctum::actingAs(User::factory()->create());
 
     $this->mock(OllamaClient::class, function (MockInterface $mock): void {
         $psrResponse = new Psr7Response(500, [], 'internal error');
@@ -547,7 +447,7 @@ public function test_ollama_request_exception_returns_friendly_reply_instead_of_
         );
     });
 
-    $response = $this->postJson('/api/chat', ['message' => 'bana bir şeyler öner']);
+    $response = $this->widgetChat(['message' => 'bana bir şeyler öner']);
 
     $response->assertOk();
     $this->assertSame(
@@ -558,7 +458,6 @@ public function test_ollama_request_exception_returns_friendly_reply_instead_of_
 
 public function test_ollama_timeout_fallback_reply_is_not_saved_to_conversation_history(): void
 {
-    Sanctum::actingAs(User::factory()->create());
 
     $this->mock(OllamaClient::class, function (MockInterface $mock): void {
         $mock->shouldReceive('chat')->once()->andThrow(
@@ -566,7 +465,7 @@ public function test_ollama_timeout_fallback_reply_is_not_saved_to_conversation_
         );
     });
 
-    $response = $this->postJson('/api/chat', ['message' => 'bugün deprem oldu']);
+    $response = $this->widgetChat(['message' => 'bugün deprem oldu']);
     $conversation = ChatConversation::find($response->json('conversation_id'));
 
     $this->assertSame(1, $conversation->messages()->count());

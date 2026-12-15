@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use Tests\Concerns\UsesTestStore;
 use App\Models\Category;
 use App\Services\ChatTools;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,13 +12,14 @@ use Tests\TestCase;
 class QuestionSelectionTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesTestStore;
     use CreatesCatalogTrees;
 
     // Tek seçenekli soru sorulmaz: tek yaprak kaldıysa doğrudan ürün.
     public function test_single_remaining_leaf_is_shown_without_one_option_question(): void
     {
         $tree = $this->createClothingTree();
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $decision = $tools->decideNextStep($this->say($tools, 'erkek dış giyim'));
 
@@ -31,7 +33,7 @@ class QuestionSelectionTest extends TestCase
     {
         $this->createClothingTree(deep: true);
         $shoes = $this->createShoeTree();
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $decision = $tools->decideNextStep($this->say($tools, 'kadın'));
 
@@ -50,7 +52,7 @@ class QuestionSelectionTest extends TestCase
         $kahvaltilik = Category::create(['name' => 'Kahvaltılık', 'slug' => 'kahvaltilik', 'is_active' => true]);
         Category::create(['name' => 'Peynir', 'slug' => 'sut-urunleri-peynir', 'parent_id' => $sutUrunleri->id, 'is_active' => true]);
         Category::create(['name' => 'Peynir', 'slug' => 'kahvaltilik-peynir', 'parent_id' => $kahvaltilik->id, 'is_active' => true]);
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $decision = $tools->decideNextStep($this->say($tools, 'peynir var mı'));
 
@@ -67,7 +69,7 @@ class QuestionSelectionTest extends TestCase
             $root = Category::create(['name' => $name, 'slug' => str($name)->slug(), 'is_active' => true]);
             $parfumler[$name] = Category::create(['name' => 'Parfüm', 'slug' => $root->slug.'-parfum', 'parent_id' => $root->id, 'is_active' => true]);
         }
-        $tools = new ChatTools();
+        $tools = $this->storeTools();
 
         $decision = $tools->decideNextStep($this->say($tools, 'erkek parfüm'));
 

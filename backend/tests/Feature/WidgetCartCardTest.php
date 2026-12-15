@@ -5,12 +5,10 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\OllamaClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
@@ -69,20 +67,6 @@ class WidgetCartCardTest extends TestCase
             ->assertOk()
             ->assertJsonPath('products.0.external_id', '771')
             ->assertJsonPath('products.0.variants', []);
-    }
-
-    public function test_site_product_card_has_no_variant_fields(): void
-    {
-        Sanctum::actingAs(User::factory()->create());
-        $product = $this->createProduct(null, null);
-        $this->mockHarmlessOllama();
-
-        $this->postJson('/api/chat', ['message' => 'kulaklık arıyorum'])
-            ->assertOk()
-            ->assertJsonPath('products.0.id', $product->id)
-            ->assertJsonMissingPath('products.0.external_id')
-            ->assertJsonMissingPath('products.0.variants')
-            ->assertJsonMissingPath('platform');
     }
 
     public function test_widget_response_includes_store_platform(): void
@@ -181,7 +165,6 @@ class WidgetCartCardTest extends TestCase
         return $store;
     }
 
-    // $store null → sitenin kataloğu.
     private function createProduct(?Store $store, ?string $externalId, ?string $color = null): Product
     {
         $category = Category::create([

@@ -227,10 +227,13 @@ class SyncTsoftCatalogCommandTest extends TestCase
         $this->assertTrue((bool) $this->product($store, '771')->is_active);
     }
 
-    public function test_sync_never_touches_site_catalog_or_other_stores(): void
+    public function test_sync_never_touches_other_stores_even_with_same_slug(): void
     {
-        $siteCategory = Category::create(['name' => 'Kulaklık', 'slug' => 'kulaklik', 'is_active' => true]);
+        // Repo ayırma aşama 2: eskiden sitenin (store_id NULL) ürünüydü; site kataloğu kalktı, artık üçüncü bir mağazanın.
+        $c = $this->createStore('magaza-c.test');
+        $siteCategory = Category::create(['store_id' => $c->id, 'name' => 'Kulaklık', 'slug' => 'kulaklik', 'is_active' => true]);
         $siteProduct = Product::create([
+            'store_id' => $c->id,
             'category_id' => $siteCategory->id,
             'name' => 'Site Ürünü',
             'slug' => 'ornek-urun-1', // senkronlanacak ürünle aynı slug
@@ -248,7 +251,6 @@ class SyncTsoftCatalogCommandTest extends TestCase
         $this->sync($a)->assertSuccessful();
 
         $siteProduct->refresh();
-        $this->assertNull($siteProduct->store_id);
         $this->assertTrue((bool) $siteProduct->is_active);
         $this->assertSame('Site Ürünü', $siteProduct->name);
         $this->assertTrue((bool) $this->product($b, '773')->is_active);

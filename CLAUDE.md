@@ -5,7 +5,7 @@ Bu proje üzerinde çalışırken Claude'un (herhangi bir oturumda) uyması gere
 ## Ortam
 
 - Backend: Laravel (Sail/Docker, Mac üzerinde). Frontend: React/TypeScript widget (`frontend/src/widget/`, geliştirme sayfası `frontend/widget-dev.html`). LLM: Ollama `/api/chat`, tool-calling ile.
-- Bu repo yalnızca alışveriş asistanıdır (repo ayırma aşama 1, 2026-11-24). Projenin eski React e-ticaret sitesi ayrı repoda (eski repo); site koduna bu repoda dokunulmaz. Testlerin kullandığı eski site uçları ortak / belirsiz olarak kaldı: KARARLAR.md → "Repo ayırma — aşama 1". Kurulum ve klasör yapısı: README.md.
+- Bu repo yalnızca alışveriş asistanıdır (repo ayırma aşama 1, 2026-11-24). Projenin eski React e-ticaret sitesi ayrı repoda (eski repo); site koduna bu repoda dokunulmaz. Aşama 2'de (2026-12-15) site kendi klasörüne (`~/Projeler/eticaret-sitesi`), Docker projesine (`eticaret`) ve veritabanına taşındı; asistanda sitenin kodu, tablosu ve satırı kalmadı (`store_id` her satırda dolu): KARARLAR.md → "Repo ayırma — aşama 2". Kurulum ve klasör yapısı: README.md.
 - DB: Postgres (Supabase DEĞİL — `ilike`, `translate(lower(x), 'ığüşöç', 'igusoc')` gibi saf Postgres sorguları kullanılıyor).
 - Yerel Claude Code oturumunda (bu makinede) Sail zaten çalışır durumda. Testler `cd backend && ./vendor/bin/sail artisan test` ile çalıştırılır.
 - Frontend (widget) testleri: `cd frontend && npm test` (Vitest + happy-dom, 2026-10-18). Test dosyaları `frontend/tests/` altında; backend `tests/` kuralı burada da geçerli: Claude yazmaz, Gizem uygular.

@@ -5,17 +5,14 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\OllamaClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
 // 06 Tur 5b: widget kartında ürün fotoğrafı, ürün sayfası bağlantısı ve "ürün sayfasında seç" bayrağı (kararlar M, K).
-// Site kartı (/api/chat) değişmez.
 class WidgetCardMediaTest extends TestCase
 {
     use RefreshDatabase;
@@ -70,20 +67,6 @@ class WidgetCardMediaTest extends TestCase
         $this->assertNull($card['url']);
     }
 
-    public function test_site_card_has_no_media_fields(): void
-    {
-        Sanctum::actingAs(User::factory()->create());
-        $this->createProduct(null, null, ['image_url' => 'https://images.pexels.com/photos/1/kulaklik.jpg']);
-        $this->mockHarmlessOllama();
-
-        $this->postJson('/api/chat', ['message' => 'kulaklık arıyorum'])
-            ->assertOk()
-            ->assertJsonPath('products.0.name', 'Sony Kulaklık')
-            ->assertJsonMissingPath('products.0.image_url')
-            ->assertJsonMissingPath('products.0.url')
-            ->assertJsonMissingPath('products.0.requires_product_page');
-    }
-
     public function test_add_to_cart_for_product_page_product_points_to_product_page(): void
     {
         $store = $this->createStore();
@@ -115,7 +98,7 @@ class WidgetCardMediaTest extends TestCase
         return $store;
     }
 
-    // $store null → sitenin kataloğu. $attributes: image_url, page_url, requires_product_page gibi ek alanlar.
+    // $attributes: image_url, page_url, requires_product_page gibi ek alanlar.
     private function createProduct(?Store $store, ?string $externalId, array $attributes = []): Product
     {
         $category = Category::create([

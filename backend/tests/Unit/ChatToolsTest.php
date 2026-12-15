@@ -2,15 +2,16 @@
 
 namespace Tests\Unit;
 
+use Tests\Concerns\UsesTestStore;
 use App\Models\Category;
 use App\Models\Product;
-use App\Services\ChatTools;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ChatToolsTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesTestStore;
 
     // --- 1b: listCategories() tam eşleşme önceliği ---
 
@@ -29,7 +30,7 @@ class ChatToolsTest extends TestCase
             'is_active' => true,
         ]);
 
-        $result = (new ChatTools())->execute('list_categories', ['parent' => 'çanta']);
+        $result = ($this->storeTools())->execute('list_categories', ['parent' => 'çanta']);
 
         $this->assertSame($cantaCategory->id, $result['category']['id']);
         $this->assertSame('Çanta', $result['category']['name']);
@@ -52,7 +53,7 @@ class ChatToolsTest extends TestCase
             'is_active' => true,
         ]);
 
-        $match = (new ChatTools())->matchCategory('sırt çantası bakıyorum');
+        $match = ($this->storeTools())->matchCategory('sırt çantası bakıyorum');
 
         $this->assertSame('Sırt Çantası', $match);
     }
@@ -72,7 +73,7 @@ class ChatToolsTest extends TestCase
         $this->createProduct($category, 'Zara Tişört', 'Zara', 'Beyaz');
         $this->createProduct($category, 'DeFacto Tişört', 'DeFacto', 'Kara');
 
-        $match = (new ChatTools())->matchBrandFuzzy('kara renkli bir ürün öner');
+        $match = ($this->storeTools())->matchBrandFuzzy('kara renkli bir ürün öner');
 
         $this->assertNull($match);
     }
@@ -95,7 +96,7 @@ class ChatToolsTest extends TestCase
         $giyim = Category::create(['name' => 'Giyim', 'slug' => 'giyim', 'is_active' => true]);
         $this->createProduct($giyim, 'Zara Tişört', 'Zara', 'Siyah');
 
-        $filters = (new ChatTools())->extractFilters('çanta neler var');
+        $filters = ($this->storeTools())->extractFilters('çanta neler var');
 
         $this->assertCount(1, $filters['category_candidates']);
         $this->assertSame($cantaCategory->id, $filters['category_candidates'][0]['id']);
@@ -108,7 +109,7 @@ class ChatToolsTest extends TestCase
         $this->createProduct($shoes, 'Nike Spor Ayakkabı Kahverengi', 'Nike', 'Kahverengi');
         $this->createProduct($shoes, 'Nike Spor Ayakkabı Siyah', 'Nike', 'Siyah');
 
-        $filters = (new ChatTools())->extractFilters('kahverengi nike ayakkabı');
+        $filters = ($this->storeTools())->extractFilters('kahverengi nike ayakkabı');
 
         $this->assertSame('Nike', $filters['brand']);
         $this->assertSame('Kahverengi', $filters['color']);
@@ -128,7 +129,7 @@ class ChatToolsTest extends TestCase
             'is_active' => true,
         ]);
 
-        $filters = (new ChatTools())->extractFilters("2000 TL'ye kadar çanta arıyorum");
+        $filters = ($this->storeTools())->extractFilters("2000 TL'ye kadar çanta arıyorum");
 
         $this->assertCount(1, $filters['category_candidates']);
         $this->assertSame($cantaCategory->id, $filters['category_candidates'][0]['id']);
@@ -143,7 +144,7 @@ class ChatToolsTest extends TestCase
         $kadinTshirt = Category::create(['name' => 'Tişört', 'slug' => 'giyim-kadin-tisort', 'parent_id' => $kadin->id, 'is_active' => true]);
         $erkekTshirt = Category::create(['name' => 'Tişört', 'slug' => 'giyim-erkek-tisort', 'parent_id' => $erkek->id, 'is_active' => true]);
 
-        $filters = (new ChatTools())->extractFilters('tişört arıyorum');
+        $filters = ($this->storeTools())->extractFilters('tişört arıyorum');
 
         $this->assertCount(2, $filters['category_candidates']);
         $this->assertEqualsCanonicalizing(
@@ -156,70 +157,70 @@ class ChatToolsTest extends TestCase
 
     public function test_matchprice_bin_ifadesini_kadar_ile_cozer(): void
     {
-        $result = (new ChatTools())->matchPrice('2 bine kadar çanta');
+        $result = ($this->storeTools())->matchPrice('2 bine kadar çanta');
         $this->assertNull($result['min']);
         $this->assertSame(2000.0, $result['max']);
     }
 
     public function test_matchprice_tl_ile_kadar_ifadesini_cozer(): void
     {
-        $result = (new ChatTools())->matchPrice("2000 TL'ye kadar ürün");
+        $result = ($this->storeTools())->matchPrice("2000 TL'ye kadar ürün");
         $this->assertNull($result['min']);
         $this->assertSame(2000.0, $result['max']);
     }
 
     public function test_matchprice_araligi_cozer(): void
     {
-        $result = (new ChatTools())->matchPrice('500-1000 TL arası ayakkabı');
+        $result = ($this->storeTools())->matchPrice('500-1000 TL arası ayakkabı');
         $this->assertSame(500.0, $result['min']);
         $this->assertSame(1000.0, $result['max']);
     }
 
     public function test_matchprice_ustu_ifadesini_cozer(): void
     {
-        $result = (new ChatTools())->matchPrice('1000 TL üstü ürünler');
+        $result = ($this->storeTools())->matchPrice('1000 TL üstü ürünler');
         $this->assertSame(1000.0, $result['min']);
         $this->assertNull($result['max']);
     }
 
     public function test_matchprice_bin_lira_altinda_ifadesini_cozer(): void
     {
-        $result = (new ChatTools())->matchPrice('3 bin lira altı');
+        $result = ($this->storeTools())->matchPrice('3 bin lira altı');
         $this->assertNull($result['min']);
         $this->assertSame(3000.0, $result['max']);
     }
 
     public function test_matchprice_lira_uzerinde_ifadesini_cozer(): void
     {
-        $result = (new ChatTools())->matchPrice('1500 lira üzeri');
+        $result = ($this->storeTools())->matchPrice('1500 lira üzeri');
         $this->assertSame(1500.0, $result['min']);
         $this->assertNull($result['max']);
     }
 
     public function test_matchprice_nokta_binlik_ayiraciyla_dogru_cozer(): void
     {
-        $result = (new ChatTools())->matchPrice("1.500 TL'ye kadar");
+        $result = ($this->storeTools())->matchPrice("1.500 TL'ye kadar");
         $this->assertNull($result['min']);
         $this->assertSame(1500.0, $result['max']);
     }
 
     public function test_matchprice_fiyat_gecmeyen_mesajda_null_doner(): void
     {
-        $result = (new ChatTools())->matchPrice('kaliteli bir ürün öner');
+        $result = ($this->storeTools())->matchPrice('kaliteli bir ürün öner');
         $this->assertNull($result['min']);
         $this->assertNull($result['max']);
     }
 
     public function test_matchprice_numarayi_fiyat_sanmaz(): void
     {
-        $result = (new ChatTools())->matchPrice('42 numara ayakkabı');
+        $result = ($this->storeTools())->matchPrice('42 numara ayakkabı');
         $this->assertNull($result['min']);
         $this->assertNull($result['max']);
     }
 
     public function test_matchprice_model_numarasini_fiyat_sanmaz(): void
     {
-        $result = (new ChatTools())->matchPrice('iPhone 15');
+        $result = ($this->storeTools())->matchPrice('iPhone 15');
         $this->assertNull($result['min']);
         $this->assertNull($result['max']);
     }
@@ -234,7 +235,7 @@ class ChatToolsTest extends TestCase
         Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'erkek-ayakkabi-spor', 'parent_id' => $erkek->id, 'is_active' => true]);
         $this->createProduct($kadin, 'Nike Spor Ayakkabı', 'Nike', 'Siyah');
 
-        $filters = (new ChatTools())->extractFilters('nike spor ayakkabı');
+        $filters = ($this->storeTools())->extractFilters('nike spor ayakkabı');
 
         $this->assertSame('Nike', $filters['brand']);
         $this->assertFalse($filters['brand_is_fuzzy']);
@@ -255,7 +256,7 @@ class ChatToolsTest extends TestCase
         Category::create(['name' => 'Tişört', 'slug' => 'giyim-erkek-tisort', 'parent_id' => $erkek->id, 'is_active' => true]);
         $this->createProduct($kadin, 'Zara Tişört', 'Zara', 'Beyaz');
 
-        $filters = (new ChatTools())->extractFilters('zarra tişört');
+        $filters = ($this->storeTools())->extractFilters('zarra tişört');
 
         $this->assertSame('Zara', $filters['brand']);
         $this->assertTrue($filters['brand_is_fuzzy']);
@@ -271,7 +272,7 @@ class ChatToolsTest extends TestCase
         $category = Category::create(['name' => 'Ayakkabı', 'slug' => 'ayakkabi', 'is_active' => true]);
         $this->createProduct($category, 'Nike Ayakkabı', 'Nike', 'Siyah');
 
-        $filters = (new ChatTools())->extractFilters('niye bu ayakkabı bu kadar pahalı');
+        $filters = ($this->storeTools())->extractFilters('niye bu ayakkabı bu kadar pahalı');
 
         $this->assertNull($filters['brand']);
         $this->assertFalse($filters['brand_is_fuzzy']);
@@ -283,7 +284,7 @@ class ChatToolsTest extends TestCase
         $category = Category::create(['name' => 'Ayakkabı', 'slug' => 'ayakkabi', 'is_active' => true]);
         $this->createProduct($category, 'IKEA Ayakkabı', 'IKEA', 'Beyaz');
 
-        $filters = (new ChatTools())->extractFilters('ikna edici bir ayakkabı önerir misiniz');
+        $filters = ($this->storeTools())->extractFilters('ikna edici bir ayakkabı önerir misiniz');
 
         $this->assertNull($filters['brand']);
         $this->assertFalse($filters['brand_is_fuzzy']);
@@ -295,7 +296,7 @@ class ChatToolsTest extends TestCase
         $category = Category::create(['name' => 'Ayakkabı', 'slug' => 'ayakkabi', 'is_active' => true]);
         $this->createProduct($category, 'Sony Ayakkabı', 'Sony', 'Gri');
 
-        $filters = (new ChatTools())->extractFilters('sonu itibariyle bu ayakkabı stoktan kalkacak');
+        $filters = ($this->storeTools())->extractFilters('sonu itibariyle bu ayakkabı stoktan kalkacak');
 
         $this->assertNull($filters['brand']);
         $this->assertFalse($filters['brand_is_fuzzy']);
@@ -310,7 +311,7 @@ class ChatToolsTest extends TestCase
         $category = Category::create(['name' => 'Ayakkabı', 'slug' => 'ayakkabi', 'is_active' => true]);
         $this->createProduct($category, 'Nike Ayakkabı', 'Nike', 'Siyah');
 
-        $filters = (new ChatTools())->extractFilters('nkie ayakkabı');
+        $filters = ($this->storeTools())->extractFilters('nkie ayakkabı');
 
         $this->assertSame('Nike', $filters['brand']);
         $this->assertTrue($filters['brand_is_fuzzy']);
@@ -326,7 +327,7 @@ class ChatToolsTest extends TestCase
         $category = Category::create(['name' => 'Spor Ayakkabı', 'slug' => 'spor-ayakkabi', 'is_active' => true]);
         $this->createProduct($category, 'Adidas Spor Ayakkabı', 'Adidas', 'Beyaz');
 
-        $filters = (new ChatTools())->extractFilters('addias spor ayakkabı');
+        $filters = ($this->storeTools())->extractFilters('addias spor ayakkabı');
 
         $this->assertSame('Adidas', $filters['brand']);
         $this->assertTrue($filters['brand_is_fuzzy']);
@@ -343,7 +344,7 @@ class ChatToolsTest extends TestCase
         $category = Category::create(['name' => 'Giyim', 'slug' => 'giyim', 'is_active' => true]);
         $this->createProduct($category, 'Zara Tişört', 'Zara', 'Beyaz');
 
-        $filters = (new ChatTools())->extractFilters('ürün zarar görmüş mü');
+        $filters = ($this->storeTools())->extractFilters('ürün zarar görmüş mü');
 
         $this->assertNull($filters['brand']);
     }
@@ -356,7 +357,7 @@ class ChatToolsTest extends TestCase
         $category = Category::create(['name' => 'Tişört', 'slug' => 'tisort', 'is_active' => true]);
         $this->createProduct($category, 'Mavi Tişört', 'Mavi', 'Mavi');
 
-        $filters = (new ChatTools())->extractFilters('mavi tişört');
+        $filters = ($this->storeTools())->extractFilters('mavi tişört');
 
         $this->assertSame('Mavi', $filters['color']);
         $this->assertNull($filters['brand']);
@@ -367,7 +368,7 @@ class ChatToolsTest extends TestCase
         $category = Category::create(['name' => 'Tişört', 'slug' => 'tisort', 'is_active' => true]);
         $this->createProduct($category, 'Mavi Tişört', 'Mavi', 'Mavi');
 
-        $filters = (new ChatTools())->extractFilters('mavi jeans tişört');
+        $filters = ($this->storeTools())->extractFilters('mavi jeans tişört');
 
         $this->assertSame('Mavi', $filters['brand']);
         $this->assertFalse($filters['brand_is_fuzzy']);
@@ -380,7 +381,7 @@ class ChatToolsTest extends TestCase
         $category = Category::create(['name' => 'Elektronik', 'slug' => 'elektronik', 'is_active' => true]);
         $this->createProduct($category, 'Nike Ürün', 'Nike', 'Siyah');
 
-        $filters = (new ChatTools())->extractFilters('niye bu kadar pahalı');
+        $filters = ($this->storeTools())->extractFilters('niye bu kadar pahalı');
 
         $this->assertNull($filters['brand']);
         $this->assertFalse($filters['brand_is_fuzzy']);

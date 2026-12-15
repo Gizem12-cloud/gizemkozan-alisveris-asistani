@@ -6,21 +6,19 @@ use App\Models\Category;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\Store;
-use App\Models\User;
 use App\Search\ProductNameQuery;
 use App\Services\CheckoutIntent;
 use App\Services\OllamaClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 // Sohbetten sipariş akışı, Tur B — tetik: müşteri siparişi tamamlamak istiyorsa kod tanır (model yok) ve widget'a
 // start_checkout eylemi döner; sipariş hazırlığını widget yürütür. Belirli bir ürünü gösteren "satın al" cümleleri
-// sepete ekleme olarak kalır (06 Tur 7). /api/chat değişmez. Hafıza (state) bu turda değişmez.
+// sepete ekleme olarak kalır (06 Tur 7). Hafıza (state) bu turda değişmez.
 class WidgetCheckoutTriggerTest extends TestCase
 {
     use RefreshDatabase;
@@ -179,16 +177,6 @@ class WidgetCheckoutTriggerTest extends TestCase
         $actions = $this->widgetPost($store, 'sipariş vermek istiyorum')->assertOk()->json('actions');
 
         $this->assertNotContains(['type' => 'start_checkout'], $actions);
-    }
-
-    public function test_site_chat_is_unchanged(): void
-    {
-        Sanctum::actingAs(User::factory()->create());
-        $this->mockHarmlessOllama();
-
-        $this->postJson('/api/chat', ['message' => 'siparişi tamamla'])
-            ->assertOk()
-            ->assertJsonMissingPath('actions');
     }
 
     public function test_satin_before_buy_verb_is_not_a_product_name_part(): void

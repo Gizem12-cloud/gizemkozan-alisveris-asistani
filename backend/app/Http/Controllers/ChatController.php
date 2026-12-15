@@ -16,11 +16,9 @@ use App\Chat\ProductTalk;
 use App\Chat\SemanticSearch;
 use App\Chat\StoreInfo;
 use App\Chat\ShownResultsFollowUp;
-use App\Http\Requests\ChatRequest;
 use App\Profile\ProfileHints;
 use App\Http\Requests\WidgetChatRequest;
 use App\Models\ChatConversation;
-use App\Models\User;
 use App\Services\ChatTools;
 use App\Services\CheckoutIntent;
 use App\Services\WidgetTurn;
@@ -28,15 +26,15 @@ use App\Widget\VisitorMemberLink;
 use App\Widget\WidgetFeatures;
 use App\Widget\WidgetIdentity;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 class ChatController extends Controller
 {
     // Mimari revizyon 3 (2026-11-24): sistem metninin talimat kısmı resources/ai/skills/*.md'de (eski SYSTEM_PROMPT ve
     // widget'ın sepet kuralı oraya taşındı). SkillRegistry mesaja göre yalnız gerekenleri seçer; modele açılan araçlar da
-    // seçilen skill'lerin araçları. Veri kısımları (sayfa bağlamı, gösterilen ürünler, sepet JSON'u, profil, geçmiş özeti)
-    // burada kodla eklenir.
+    // seçilen skill'lerin araçları. Veri kısımları (sayfa bağlamı, gösterilen ürünler, profil, geçmiş özeti) burada kodla
+    // eklenir. Repo ayırma aşama 2 (2026-12-15): sitenin girişli /api/chat ucu (sunucu sepeti, sohbet listesi) kalktı;
+    // tek giriş widget ucu.
 
     private const MAX_HISTORY_MESSAGES = 20;
 
@@ -45,26 +43,6 @@ class ChatController extends Controller
 
     public function __construct(private readonly ChatResponder $responder)
     {
-    }
-
-    public function __invoke(ChatRequest $request, ModelGateway $model, ChatTools $tools)
-    {
-        $validated = $request->validated();
-        $user = $request->user();
-
-        if (! empty($validated['conversation_id'])) {
-            $conversation = ChatConversation::where('id', $validated['conversation_id'])
-                ->where('user_id', $user->id)
-                ->first();
-
-            if (! $conversation) {
-                return response()->json(['message' => 'Konuşma bulunamadı.'], 404);
-            }
-        } else {
-            $conversation = ChatConversation::create(['user_id' => $user->id]);
-        }
-
-        return $this->handleMessage($conversation, $validated['message'], $user, $model, $tools);
     }
 
     // Girişsiz POST /api/widget/chat. Mağaza ResolveWidgetStore'dan gelir; sohbet mağaza + ziyaretçiye bağlıdır.
@@ -78,7 +56,7 @@ class ChatController extends Controller
         app(VisitorMemberLink::class)->link($identity);
 
         if (! empty($validated['conversation_id'])) {
-            // Başka mağazanın, başka ziyaretçinin/üyenin ya da sitenin sohbeti: hepsi aynı 404 (ConversationAccess).
+            // Başka mağazanın ya da başka ziyaretçinin/üyenin sohbeti: hepsi aynı 404 (ConversationAccess).
             $conversation = ConversationAccess::find($identity, (int) $validated['conversation_id']);
 
             if (! $conversation) {
@@ -95,8 +73,8 @@ class ChatController extends Controller
             return app(MessagePipeline::class)->handle($conversation, $validated['message'], $model, $tools->forStore($store), $widget);
         }
 
-        // Widget sadece kendi mağazasının kataloğunu görür; /api/chat varsayılan kapsamda (site) kalır.
-        $response = $this->handleMessage($conversation, $validated['message'], null, $model, $tools->forStore($store), $widget);
+        // Widget sadece kendi mağazasının kataloğunu görür.
+        $response = $this->handleMessage($conversation, $validated['message'], $model, $tools->forStore($store), $widget);
 
         $data = $response->getData(true);
         // 06 karar 2: renk sohbetin state'inden kartta hazır seçili gelir.
@@ -113,30 +91,30 @@ class ChatController extends Controller
         return $response->setData([...$data, 'actions' => $widget->actions, 'platform' => $store->platform, 'features' => WidgetFeatures::all()]);
     }
 
-    // Gece işi 7a-1 (2026-12-01): yol seçimi. Site ucu (widget yok) ve CHAT_ROUTER=legacy → eski yol (handleMessageLegacy,
-    // bugünkü gövdenin birebir kopyası); 'intent' (varsayılan) → IntentRouter. Bilinmeyen değer → eski yol + uyarı.
+    // Gece işi 7a-1 (2026-12-01): yol seçimi. CHAT_ROUTER=legacy → eski yol (handleMessageLegacy, bugünkü gövdenin birebir
+    // kopyası); 'intent' (varsayılan) → IntentRouter. Bilinmeyen değer → eski yol + uyarı.
     // Demo için kaçış: .env'de CHAT_ROUTER=legacy + config:clear.
-    private function handleMessage(ChatConversation $conversation, string $message, ?User $user, ModelGateway $model, ChatTools $tools, ?WidgetTurn $widget = null): JsonResponse
+    private function handleMessage(ChatConversation $conversation, string $message, ModelGateway $model, ChatTools $tools, WidgetTurn $widget): JsonResponse
     {
         $router = (string) config('services.chat.router', 'intent');
         if ($router !== 'intent' && $router !== 'legacy') {
             Log::warning('Bilinmeyen CHAT_ROUTER değeri; eski yol kullanılıyor.', ['value' => $router]);
         }
-        if ($widget === null || $router !== 'intent') {
-            return $this->handleMessageLegacy($conversation, $message, $user, $model, $tools, $widget);
+        if ($router !== 'intent') {
+            return $this->handleMessageLegacy($conversation, $message, $model, $tools, $widget);
         }
 
         return app(IntentRouter::class)->handle($conversation, $message, $model, $tools, $widget);
     }
 
-    // Sohbet akışı (eski yol): /api/chat ve widget ucu ortak kullanır. $widget null ise /api/chat (davranış aynı).
-    // Widget'ta ayrılan yerler: sepet sorusu dalı, sistem prompt'u ve sepet araçları (actions'a dönüşür).
-    private function handleMessageLegacy(ChatConversation $conversation, string $message, ?User $user, ModelGateway $model, ChatTools $tools, ?WidgetTurn $widget = null): JsonResponse
+    // Sohbet akışı (eski yol, CHAT_ROUTER=legacy — widget'ın kaçış yolu). Sepet sorusu ve sepet araçları actions'a döner
+    // (sepet müşterinin tarayıcısında).
+    private function handleMessageLegacy(ChatConversation $conversation, string $message, ModelGateway $model, ChatTools $tools, WidgetTurn $widget): JsonResponse
     {
         // Kişisel veri (inceleme, 2026-10-21): kayda ve modele maskeli metin gider (model geçmişi kayıttan okur);
         // koddaki karar akışı mesajın kendisiyle çalışır ama hafızaya (last_message) da maskelisi yazılır.
         $safeMessage = app(PersonalDataMasker::class)->mask($message);
-        $this->responder->guard($widget !== null ? $tools : null);
+        $this->responder->guard($tools);
 
         $conversation->messages()->create([
             'role' => 'user',
@@ -147,13 +125,13 @@ class ChatController extends Controller
 
 // 2026-11-23 gece (sadece widget): önceki tur "Hangisini ekleyeyim?" ya da "Hangi beden: M, L, XL?" diye sorduysa cevap
 // bu turda tamamlanır (butona basmak, yazmak, söylemek aynı); tamamlamıyorsa bekleyen soru bırakılır, akış sürer.
-if ($widget !== null && ($answer = (new ProductTalk($tools))->pending($conversation, $message, $widget)) !== null) {
+if (($answer = (new ProductTalk($tools))->pending($conversation, $message, $widget)) !== null) {
     return $this->respondTalk($conversation, $answer);
 }
 
 // Sohbetten sipariş akışı, Tur B (sadece widget): "siparişi tamamla", "satın almak istiyorum" → widget sipariş
 // hazırlığını başlatır (CheckoutIntent). "sepeti onayla" sepet sorusundan önce yakalanır.
-if ($widget !== null && app(CheckoutIntent::class)->matches($message, $filters, $widget, $tools)) {
+if (app(CheckoutIntent::class)->matches($message, $filters, $widget, $tools)) {
     // "bunu sepete ekle ve ödemeye geç": önce sepete ekleme dalı çalışır; doğrudan ekleme çıkarsa sipariş kartı ardından.
     if (($tools->addToCartIntent($message)['explicit'] ?? false) === true) {
         $widget->checkoutAfterCart = true;
@@ -165,21 +143,15 @@ if ($widget !== null && app(CheckoutIntent::class)->matches($message, $filters, 
 }
 
 if ($tools->matchCartIntent($message)) {
-    // Widget: sepet sunucuda değil, müşterinin tarayıcısında — cevap sayfa bağlamından, ayrıntı get_cart aksiyonuyla.
-    if ($widget !== null) {
-        $widget->actions[] = ['type' => 'get_cart'];
+    // Sepet sunucuda değil, müşterinin tarayıcısında — cevap sayfa bağlamından, ayrıntı get_cart aksiyonuyla.
+    $widget->actions[] = ['type' => 'get_cart'];
 
-        return $this->respond($conversation, $this->widgetCartReply());
-    }
-
-    $result = $tools->execute('get_cart', [], $user);
-
-    return $this->respond($conversation, $this->toolReply('get_cart', $result));
+    return $this->respond($conversation, $this->widgetCartReply());
 }
 
 // Mimari revizyon 5 (sadece widget): mağaza bilgisi sorusu ("iade süresi kaç gün", "kargo ne kadar") — mağazanın sayfa
 // parçalarıyla (RAG) cevap + kaynak; bulunamazsa uydurmaz, ilgili sayfayı söyler. Mağazanın bilgi sayfası yoksa akış sürer.
-if ($widget !== null && app(StoreInfo::class)->matches($message, $filters)
+if (app(StoreInfo::class)->matches($message, $filters)
     && ($info = app(StoreInfo::class)->answer($widget->store, $safeMessage, $conversation->id, $model)) !== null) {
     $response = $this->respond($conversation, $info['reply']);
 
@@ -188,46 +160,44 @@ if ($widget !== null && app(StoreInfo::class)->matches($message, $filters)
 
 // 06 Tur 7-8 (sadece widget): sepetten çıkarma ve sepete ekleme isteğini kod tanır, model çağrılmaz. Hafıza
 // (mergeState) bu turda değişmez: istek ürün aramasının sinyali değil.
-if ($widget !== null) {
-    $talk = new ProductTalk($tools);
+$talk = new ProductTalk($tools);
 
-    if ($tools->matchCartRemoveIntent($message)) {
-        $widget->actions[] = ['type' => 'get_cart'];
+if ($tools->matchCartRemoveIntent($message)) {
+    $widget->actions[] = ['type' => 'get_cart'];
 
-        return $this->respond($conversation, 'Sepetin aşağıda; çıkarmak istediğin ürünün yanındaki × ile çıkarabilirsin.');
+    return $this->respond($conversation, 'Sepetin aşağıda; çıkarmak istediğin ürünün yanındaki × ile çıkarabilirsin.');
+}
+
+// Tavsiye sorusu ("sence ürün 1 i alayım mı"): ekleme yok. Ad gösterilen tek bir karta uyuyorsa kartı kod
+// gösterir — model ürün kimliği seçmez (Gizem, 2026-10-20: model yanlış ürünü göstermişti).
+if ($tools->isAdviceQuestion($message)) {
+    $named = $talk->namedCards($conversation, $message, $widget, catalog: false);
+
+    if ($named !== null && count($named) === 1) {
+        return $this->respond($conversation, "{$named[0]['name']} aşağıda; kararı sana bırakıyorum. İstersen karttan sepetine ekleyebilirsin.", $named);
     }
+}
 
-    // Tavsiye sorusu ("sence ürün 1 i alayım mı"): ekleme yok. Ad gösterilen tek bir karta uyuyorsa kartı kod
-    // gösterir — model ürün kimliği seçmez (Gizem, 2026-10-20: model yanlış ürünü göstermişti).
-    if ($tools->isAdviceQuestion($message)) {
-        $named = $talk->namedCards($conversation, $message, $widget, catalog: false);
+$intent = $tools->addToCartIntent($message);
 
-        if ($named !== null && count($named) === 1) {
-            return $this->respond($conversation, "{$named[0]['name']} aşağıda; kararı sana bırakıyorum. İstersen karttan sepetine ekleyebilirsin.", $named);
-        }
+// Zayıf niyet + ürün araması ("mavera softshell montu M alayım") normalde aramaya gider; ama ad son gösterilen
+// kartlardan tam birine uyuyorsa müşteri o ürünü istiyor demektir.
+if ($tools->routesToAddToCart($intent, $filters) || ($intent !== null && $talk->namesOneShownCard($conversation, $message, $widget))) {
+    $handled = $talk->addToCart($conversation, $message, $intent, $filters, $widget);
+
+    if ($handled !== null) {
+        return $this->respondTalk($conversation, $handled);
     }
+}
 
-    $intent = $tools->addToCartIntent($message);
+// 2026-11-23 gece: odaktaki ürünün seçenek / stok sorusu ("pembe rengi yok mu", "M bedeni var mı").
+if ($intent === null && ($answer = $talk->availability($conversation, $message, $filters, $widget)) !== null) {
+    return $this->respondTalk($conversation, $answer);
+}
 
-    // Zayıf niyet + ürün araması ("mavera softshell montu M alayım") normalde aramaya gider; ama ad son gösterilen
-    // kartlardan tam birine uyuyorsa müşteri o ürünü istiyor demektir.
-    if ($tools->routesToAddToCart($intent, $filters) || ($intent !== null && $talk->namesOneShownCard($conversation, $message, $widget))) {
-        $handled = $talk->addToCart($conversation, $message, $intent, $filters, $widget);
-
-        if ($handled !== null) {
-            return $this->respondTalk($conversation, $handled);
-        }
-    }
-
-    // 2026-11-23 gece: odaktaki ürünün seçenek / stok sorusu ("pembe rengi yok mu", "M bedeni var mı").
-    if ($intent === null && ($answer = $talk->availability($conversation, $message, $filters, $widget)) !== null) {
-        return $this->respondTalk($conversation, $answer);
-    }
-
-    // Sprint Bölüm 1: gösterilen kartlar üzerinde takip ("onlardan siyah olanı", "bunların en ucuzu").
-    if (($followUp = (new ShownResultsFollowUp($tools))->answer($conversation, $message, $filters)) !== null) {
-        return $this->respond($conversation, $followUp['reply'], $followUp['products']);
-    }
+// Sprint Bölüm 1: gösterilen kartlar üzerinde takip ("onlardan siyah olanı", "bunların en ucuzu").
+if (($followUp = (new ShownResultsFollowUp($tools))->answer($conversation, $message, $filters)) !== null) {
+    return $this->respond($conversation, $followUp['reply'], $followUp['products']);
 }
 
 $categoryCandidates = $filters['category_candidates'];
@@ -250,7 +220,7 @@ $hasSignalThisTurn = $categoryCandidates !== [] || $hasOtherFilter || $filters['
 
 // Mimari revizyon 4: kategori kelimesi yok, sadece cinsiyet + tarif ("erkek için kışın sıcak tutan"): cinsiyet sorusu
 // yerine önce cinsiyet süzgeçli anlamsal arama; yakın ürün yoksa aşağıdaki karar akışı (cinsiyetten soru) sürer.
-if ($widget !== null && $categoryCandidates === [] && $filters['gender'] !== null && $brand === null
+if ($categoryCandidates === [] && $filters['gender'] !== null && $brand === null
     && ($semantic = app(SemanticSearch::class)->answer($tools, $widget->store, $message, $filters)) !== null) {
     return $this->respond($conversation, $semantic['reply'], $semantic['products']);
 }
@@ -270,7 +240,7 @@ if ($state['category_candidates'] !== [] && $hasSignalThisTurn) {
             }
         }
 
-        $result = $tools->execute('search_products', $args, $user);
+        $result = $tools->execute('search_products', $args);
         $reply = $this->toolReply('search_products', $result);
         if ($state['brand_is_fuzzy']) {
             $reply = "\"{$state['brand']}\" markasını mı demek istedin? " . $reply;
@@ -312,7 +282,7 @@ if (count($categoryCandidates) === 1 && $hasOtherFilter) {
         $args['max_price'] = $filters['max_price'];
     }
 
-    $result = $tools->execute('search_products', $args, $user);
+    $result = $tools->execute('search_products', $args);
     $reply = $this->toolReply('search_products', $result);
     if ($brandIsFuzzy) {
         $reply = "\"{$brand}\" markasını mı demek istedin? " . $reply;
@@ -323,7 +293,7 @@ if (count($categoryCandidates) === 1 && $hasOtherFilter) {
 
 if (count($categoryCandidates) >= 1) {
     $categoryName = $tools->matchCategory($message);
-    $result = $tools->execute('list_categories', ['parent' => $categoryName], $user);
+    $result = $tools->execute('list_categories', ['parent' => $categoryName]);
     return $this->respond($conversation, $this->toolReply('list_categories', $result));
 }
 
@@ -339,7 +309,7 @@ if ($state['category_candidates'] === [] && $state['brand'] !== null && $hasOthe
         $args['max_price'] = $state['max_price'];
     }
 
-    $result = $tools->execute('search_products', $args, $user);
+    $result = $tools->execute('search_products', $args);
     $reply = $this->toolReply('search_products', $result);
     if ($brandIsFuzzy) {
         $reply = "\"{$brand}\" markasını mı demek istedin? " . $reply;
@@ -351,7 +321,7 @@ if ($state['category_candidates'] === [] && $state['brand'] !== null && $hasOthe
 
         // Mimari revizyon 4: kod aday bulamadı — ürün tarif edildiyse ya da kelime mağazanın ürün adlarında geçiyorsa hibrit
         // anlamsal arama (App\Chat\SemanticSearch); uygun değilse ya da yeterince yakın ürün yoksa model.
-        if ($widget !== null && $state['category_candidates'] === []
+        if ($state['category_candidates'] === []
             && ($semantic = app(SemanticSearch::class)->answer($tools, $widget->store, $message, $filters)) !== null) {
             return $this->respond($conversation, $semantic['reply'], $semantic['products']);
         }
@@ -365,22 +335,16 @@ if ($state['category_candidates'] === [] && $state['brand'] !== null && $hasOthe
             ->values()
             ->toArray();
 
-        // Widget: modelin sepete ekleyebileceği ürünler (ID doğrulamasının kaynağı da bu liste).
-        $allowedProductIds = $widget !== null ? $this->shownProductIds($conversation) : [];
+        // Modelin sepete ekleyebileceği ürünler (ID doğrulamasının kaynağı da bu liste).
+        $allowedProductIds = $this->shownProductIds($conversation);
 
-        $skills = app(SkillRegistry::class)->select($safeMessage, $widget === null ? 'site' : 'widget',
+        $skills = app(SkillRegistry::class)->select($safeMessage, 'widget',
             $allowedProductIds !== [] ? ['gosterilen_urunler'] : []);
 
-        if ($widget === null) {
-            $cartSummary = $tools->execute('get_cart', [], $user);
-            $systemContent = $skills->instructions()
-                ."\n\nKullanıcının şu anki sepeti (JSON): ".json_encode($cartSummary, JSON_UNESCAPED_UNICODE);
-        } else {
-            $systemContent = $this->widgetSystemPrompt($skills->instructions(), $widget, $tools->productCardsByIds($allowedProductIds));
-            // Sprint Bölüm 2/4: bütçeli geçmiş + sığmayan eski kısmın özeti + ziyaretçi bağlamı (ModelContext).
-            [$systemContent, $recentMessages] = app(ModelContext::class)->apply($conversation, $systemContent, $widget->identity,
-                $tools->describeActiveFilters(array_merge($tools->emptyState(), $conversation->context ?? [])));
-        }
+        $systemContent = $this->widgetSystemPrompt($skills->instructions(), $widget, $tools->productCardsByIds($allowedProductIds));
+        // Sprint Bölüm 2/4: bütçeli geçmiş + sığmayan eski kısmın özeti + ziyaretçi bağlamı (ModelContext).
+        [$systemContent, $recentMessages] = app(ModelContext::class)->apply($conversation, $systemContent, $widget->identity,
+            $tools->describeActiveFilters(array_merge($tools->emptyState(), $conversation->context ?? [])));
 
         $messages = array_merge(
             [['role' => 'system', 'content' => $systemContent]],
@@ -421,7 +385,7 @@ if ($state['category_candidates'] === [] && $state['brand'] !== null && $hasOthe
             $name = $toolCall['name'];
             $arguments = $toolCall['arguments'];
 
-            if ($widget !== null && in_array($name, ChatTools::BROWSER_TOOLS, true)) {
+            if (in_array($name, ChatTools::BROWSER_TOOLS, true)) {
                 // İzinli ID'ler: sohbette gösterilenler + bu turda search_products'ın buldukları.
                 // get_product sonuçları sayılmaz: model uydurduğu bir ID'yi önce get_product'la "göstermiş" olamaz.
                 $browser = $tools->browserAction($name, $arguments, [...$allowedProductIds, ...$searchedProductIds]);
@@ -437,7 +401,7 @@ if ($state['category_candidates'] === [] && $state['brand'] !== null && $hasOthe
                 continue;
             }
 
-            $result = $tools->execute($name, $arguments, $user);
+            $result = $tools->execute($name, $arguments);
             $replies[] = $this->toolReply($name, $result);
 
             if ($name === 'search_products' && ! empty($result['products'])) {
@@ -455,51 +419,6 @@ if ($state['category_candidates'] === [] && $state['brand'] !== null && $hasOthe
             implode("\n", array_filter($replies)),
             array_values($foundProducts)
         );
-    }
-
-    public function conversations(Request $request)
-    {
-        $conversations = ChatConversation::where('user_id', $request->user()->id)
-            ->with(['messages' => fn ($q) => $q->where('role', 'user')->oldest()->limit(1)])
-            ->orderBy('updated_at', 'desc')
-            ->get()
-            ->map(fn ($c) => [
-                'id' => $c->id,
-                'title' => \Str::limit($c->messages->first()->content ?? 'Sohbet', 40),
-                'updated_at' => $c->updated_at,
-            ]);
-
-        return response()->json($conversations);
-    }
-
-    public function show(Request $request, string $id, ChatTools $tools)
-    {
-        $conversation = ChatConversation::where('id', $id)
-            ->where('user_id', $request->user()->id)
-            ->first();
-
-        if (! $conversation) {
-            return response()->json(['message' => 'Konuşma bulunamadı.'], 404);
-        }
-
-        $messages = $conversation->messages()->oldest()->get(['id', 'role', 'content', 'product_ids']);
-
-        // Bütün mesajların ürünleri tek sorguda; fiyat/stok bugünkü değer, pasif ürünler düşer.
-        // product_ids'i boş eski mesajlarda products = [].
-        $cards = $tools->productCardsByIds($messages->pluck('product_ids')->flatten()->unique()->all());
-
-        return response()->json([
-            'conversation_id' => $conversation->id,
-            'messages' => $messages->map(fn ($m) => [
-                'role' => $m->role,
-                'content' => $m->content,
-                'products' => collect($m->product_ids ?? [])
-                    ->map(fn ($productId) => $cards[$productId] ?? null)
-                    ->filter()
-                    ->values()
-                    ->all(),
-            ]),
-        ]);
     }
 
     // Gece işi 7a-1: yardımcılar App\Chat\ChatResponder'da (eski yol ve IntentRouter ortak).

@@ -9,18 +9,13 @@ class ChatConversation extends Model
 {
     use BelongsToStore;
 
-    protected $fillable = ['user_id', 'store_id', 'visitor_id', 'member_id', 'context'];
+    protected $fillable = ['store_id', 'visitor_id', 'member_id', 'context'];
 
     protected function casts(): array
     {
         return [
             'context' => 'array',
         ];
-    }
-
-    public function user()
-    {
-        return $this->belongsTo(User::class);
     }
 
     public function messages()

@@ -9,7 +9,6 @@ class Category extends Model
 {
     use BelongsToStore;
 
-    // store_id boş = sitenin kataloğu.
     protected $fillable = ['store_id', 'external_id', 'name', 'slug', 'parent_id', 'is_active'];
 
     public function children()

@@ -22,13 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'widget.store' => \App\Http\Middleware\ResolveWidgetStore::class,
-            'site.catalog' => \App\Http\Middleware\UseSiteCatalog::class,
         ]);
-
-        // Giriş sayfası yok (sitenin 'login' rotası repo ayırmada site reposunda kaldı, 2026-11-24). Laravel'in
-        // varsayılanı route('login')'e yönlendirmek; rota olmadığı için girişsiz /api/chat 500 veriyordu. null →
-        // her durumda JSON 401 (api/* zaten JSON render ediliyor).
-        $middleware->redirectGuestsTo(null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

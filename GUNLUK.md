@@ -1374,3 +1374,36 @@ Kararlar (1-6, A-J, H, I, çarpı kararı), T-Soft sepet bilgisi (uç, cevap şe
 
 ### Gün işi — SON
 - widget build 411,90 kB (gzip 123,82 kB), widget.js 200 + yeni ETag, ngrok 200. Son ölçüm (G8): PHPUnit 663/663 (intent ve legacy), Vitest 530/530, lint / tsc temiz, geliştirme 140/145 · YANLIŞ 2 · 3, sınav 29/34 · YANLIŞ 1 · 4, hız 1,32 sn.
+
+## Repo ayırma — aşama 2 (2026-12-15)
+
+Site asistandan tamamen ayrıldı (ayrı klasör, Docker projesi, veritabanı), asistandaki site artıkları kaldırıldı. Aşamalar A0 → A1 → DUR 1 → A2 → A3 → DUR 2 → A4 → A5 → A6 → SON; geri alınan aşama yok. Anlık görüntüler `~/desktop/projeler/ayirma-yedek/asama-<ad>/` (geri alma `restore.sh <ad>`). Kalıcı kararlar: KARARLAR.md → "Repo ayırma — aşama 2".
+
+### A0 — hazırlık
+- Git temiz (745bc74). Tam yedek `~/desktop/projeler/yedek/ayirma-oncesi-20261215-1033.dump` (pg_restore -l: 29 tablo verisi).
+- Satır sayıları (önce): users 4, carts 1, cart_items 4, orders 17, order_items 33, addresses 0, favorites 4, events 323, personal_access_tokens 27, password_reset_tokens 0, sessions 1; products NULL 200 / dolu 163; categories 63 / 63; chat_conversations 59 / 532; chat_messages 446 / 1562.
+- TABAN: PHPUnit 663/663 (7631 assertion) intent ve legacy, Vitest 533/533, tsc / lint temiz, geliştirme YANLIŞ 2 · 140/145 · 3, sınav YANLIŞ 1 · 29/34 · 4, hız 3,23 sn (tsoftproje-event yığını açıkken). Yığın durdurulduktan sonra hız 4,01 / 5,03 / 5,09 — makine iCloud eşitlemesiyle yüklüydü (yük 6,7); A4 / A5'te sakin makinede 3,15 / 3,12.
+- `tsoftproje-event` yığını `docker compose -p tsoftproje-event stop` ile durduruldu (volume'lar duruyor).
+
+### A1 – A3 — sitenin projesi ve verisi
+- Klon `git clone … eticaret-sitesi` (fed6672); Gizem klasörü `~/Projeler/eticaret-sitesi`'ne taşıdı. Composer kurulumu sail imajıyla (`docker run … composer install`), frontend `npm install`.
+- Portlar 8090 / 5434 / 6381 / 5174 (6380 event yığınında). `.env` satırlarını Gizem yazdı; `docker compose config` → proje `eticaret`.
+- `sail up -d`: asistanın konteyner kimlikleri değişmedi, `/up` 200, pgvector 0.8.7. Sitenin boş veritabanında `migrate` (38 migration).
+- Veri kopyası konteynerler arası `COPY` ile (`session_replication_role=replica`), yalnız ortak sütunlar; 14 tabloda sayı kaynağa eşit, sequence'ler en büyük id'ye, yetim yabancı anahtar 0; `/api/products` (200 ürün, 14 sayfa) ve `/api/categories` (5 kök / 63) içerikleri eski uçla birebir aynı. Gizem'in elle kontrolü tamam.
+
+### A4 — asistandan sitenin kodu
+- Kaldırılan: site uçları ve controller / request / resource'ları, `UseSiteCatalog`, Sanctum (paket + config), `config/auth.php`, `User` / `Cart` / `CartItem` / `Event` + `UserFactory`, ChatTools'un sunucu sepeti ve `Event::create`'leri, ChatController'ın `$widget === null` dalları, StoreContext'in site modu, kart fiyatı / sepet alanlarının site dalları. ChatTools mağazasız kataloğa bakarsa `LogicException`.
+- Testler: yeni `tests/Concerns/UsesTestStore.php`; 23 test dosyası değişti (16 Feature, 7 Unit); 21 site bekçisi kaldırıldı, 5 test yeniden adlandırıldı (beklenti aynı). 663 → 642.
+- Ölçüm: PHPUnit 642/642 (7552) iki yolla, Vitest 533, tsc / lint temiz, geliştirme 140/145 · YANLIŞ 2, sınav 29/34 · YANLIŞ 1, hız 3,15.
+
+### A5 — veritabanı
+- Migration `2026_12_15_000001_remove_site_tables_and_rows` + `0001_01_01_000000_create_sessions_table`; 9 site migration dosyası silindi, 2 eski migration (`chat_conversations` oluşturma, `2026_10_05_000003`) `user_id`'siz. Önce A0 yedeğinden kurulan deneme veritabanında denendi; sıfırdan kurulan şema ile yükseltilmiş şema `pg_dump -s`'te aynı; deneme veritabanı silindi. Demoda migrate öncesi ek yedek `a5-oncesi-20261215-1140.dump`.
+- `McpServerTest::test_product_search_returns_only_the_given_stores_products` sitenin ürününü kuruyordu (NOT NULL'a takıldı) → ürün "C" mağazasına; beklenti aynı.
+- Satır sayıları (sonra): site tabloları yok; sessions 1, products 163, categories 63, chat_conversations 633, chat_messages 1764, product_variants 1026, chat_traces 229, product_embeddings 163 (A0'dan bu yana artış hız ölçümlerinin sohbetleri). `/up` 200, widget.js 200, sohbet isteği iki mağazada 200 (4 kart); `/api/chat`, `/api/products`, `/api/categories` 404.
+- Ölçüm: A4 ile aynı, hız 3,12.
+
+### A6 — git
+- fed6672 sitenin klasöründe ve GitHub'da doğrulandıktan sonra yerel `main` dalı ve `eski` remote'u kaldırıldı. `tsoftproje-event` worktree'sinde commit'lenmemiş değişiklik yok ama yok sayılan dosyaları (`.env`, `.claude/`, `storage/app/eval/`, `storage/app/widget/`) başka yerde yok → kaldırılmadı, karar Gizem'de (SONRA.md → "Sonra").
+
+### SON
+- KARARLAR ("Repo ayırma — aşama 2" + aşama 1 / mimari 13.1 notları), MIMARI (16. bölüm, yalnız ekleme; dosya önce HEAD hâline döndürüldü — VS Code biçimlendirmesi), README ("Site ile aynı anda çalıştırma"), CLAUDE.md (site cümlesi), SONRA, STATE.

@@ -41,7 +41,7 @@ class SkillRegistryTest extends TestCase
     {
         $skills = app(SkillRegistry::class)->all();
 
-        $this->assertSame(['magaza-bilgisi', 'sepet', 'sepet-sunucu', 'temel', 'urun-arama'], collect($skills)->keys()->sort()->values()->all());
+        $this->assertSame(['magaza-bilgisi', 'sepet', 'temel', 'urun-arama'], collect($skills)->keys()->sort()->values()->all());
         foreach ($skills as $skill) {
             $this->assertNotSame('', $skill->when, $skill->name);
             $this->assertNotSame('', $skill->body, $skill->name);
@@ -85,13 +85,18 @@ class SkillRegistryTest extends TestCase
         $this->assertStringContainsString('yalnızca bu sohbette gösterilen ürünlerin ID', $selection->instructions());
     }
 
-    public function test_site_channel_keeps_every_tool_and_server_cart_rule(): void
+    // Repo ayırma aşama 2 (2026-12-15, Gizem onaylı beklenti): site kanalı kalktı (girişli /api/chat yok); her skill
+    // yalnız widget kanalında, site kanalında seçilecek skill yok.
+    public function test_no_skill_belongs_to_the_removed_site_channel(): void
     {
+        foreach (app(SkillRegistry::class)->all() as $skill) {
+            $this->assertSame(['widget'], $skill->channels, $skill->name);
+        }
+
         $selection = app(SkillRegistry::class)->select('merhaba', 'site');
 
-        $this->assertSame(['temel', 'urun-arama', 'sepet-sunucu'], $selection->names());
-        $this->assertSame([...self::PRODUCT_TOOLS, ...self::CART_TOOLS], $selection->toolNames());
-        $this->assertStringNotContainsString('tarayıcısında', $selection->instructions());
+        $this->assertSame([], $selection->names());
+        $this->assertSame([], $selection->toolNames());
     }
 
     public function test_instructions_keep_paragraphs_in_order_and_join_wrapped_lines(): void

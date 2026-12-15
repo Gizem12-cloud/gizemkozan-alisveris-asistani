@@ -2,17 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Models\CartItem;
 use App\Models\Category;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\Store;
-use App\Models\User;
 use App\Services\OllamaClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
@@ -144,28 +141,6 @@ class WidgetChatTest extends TestCase
         ]))->assertNotFound();
     }
 
-    public function test_widget_conversation_is_not_accessible_from_api_chat(): void
-    {
-        $a = $this->createStore('A', self::ORIGIN_A);
-        $this->mockHarmlessOllama();
-        $widgetConversationId = $this->widgetPost(self::ORIGIN_A, $this->payload($a))->json('conversation_id');
-
-        Sanctum::actingAs(User::factory()->create());
-
-        $this->postJson('/api/chat', ['message' => 'merhaba', 'conversation_id' => $widgetConversationId])
-            ->assertNotFound();
-    }
-
-    public function test_site_conversation_is_not_accessible_from_widget(): void
-    {
-        $a = $this->createStore('A', self::ORIGIN_A);
-        $siteConversation = ChatConversation::create(['user_id' => User::factory()->create()->id]);
-        $this->mockOllamaNeverCalled();
-
-        $this->widgetPost(self::ORIGIN_A, $this->payload($a, ['conversation_id' => $siteConversation->id]))
-            ->assertNotFound();
-    }
-
     // --- Tarayıcı araçları sadece widget yolunda ---
 
     public function test_cart_question_returns_get_cart_action_instead_of_reading_server_cart(): void
@@ -201,7 +176,6 @@ class WidgetChatTest extends TestCase
             ->assertJsonPath('actions.0.product_id', $product->id)
             ->assertJsonPath('actions.0.quantity', 1);
 
-        $this->assertSame(0, CartItem::count()); // sunucu sepetine yazılmadı
     }
 
     public function test_add_to_cart_for_product_shown_only_in_another_conversation_returns_no_action(): void
@@ -219,18 +193,6 @@ class WidgetChatTest extends TestCase
             ->assertJsonPath('actions', []);
     }
 
-    public function test_api_chat_still_executes_add_to_cart_on_server_without_actions(): void
-    {
-        Sanctum::actingAs(User::factory()->create());
-        $product = $this->createProduct($this->headphones( ), 'Sony Kablosuz Kulaklık');
-        $this->mockToolCall('add_to_cart', ['product_id' => $product->id, 'quantity' => 1]);
-
-        $this->postJson('/api/chat', ['message' => 'bunu sepete ekle'])
-            ->assertOk()
-            ->assertJsonMissingPath('actions');
-
-        $this->assertSame(1, CartItem::count());
-    }
     public function test_add_to_cart_for_id_fetched_only_via_get_product_in_same_turn_returns_no_action(): void
     {
         $a = $this->createStore('A', self::ORIGIN_A);
@@ -246,7 +208,6 @@ class WidgetChatTest extends TestCase
             ->assertJsonPath('products.0.id', $product->id) // get_product gerçekten çalıştı
             ->assertJsonPath('actions', []);
 
-        $this->assertSame(0, CartItem::count());
     }
 
     public function test_add_to_cart_for_product_found_by_search_products_in_same_turn_becomes_action(): void
@@ -267,7 +228,6 @@ class WidgetChatTest extends TestCase
             ->assertJsonPath('actions.0.product_id', $product->id)
             ->assertJsonPath('actions.0.quantity', 1);
 
-        $this->assertSame(0, CartItem::count());
     }
 
     public function test_remove_from_cart_for_product_not_shown_in_this_conversation_returns_no_action(): void
@@ -331,13 +291,6 @@ class WidgetChatTest extends TestCase
 
         $this->options('/api/widget/chat', [], $this->preflightHeaders('https://baska-site.test'))
             ->assertHeaderMissing('Access-Control-Allow-Origin');
-    }
-
-    public function test_site_api_cors_is_unchanged_for_any_origin(): void
-    {
-        $this->getJson('/api/categories', ['Origin' => 'http://localhost:5173'])
-            ->assertOk()
-            ->assertHeader('Access-Control-Allow-Origin', '*');
     }
 
     // --- Throttle ---

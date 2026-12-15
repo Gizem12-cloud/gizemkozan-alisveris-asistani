@@ -6,7 +6,7 @@ use App\Services\WidgetTurn;
 
 // Bot filtre önerilerinde profil (sprint Bölüm 4): ürün gösterildiğinde ve müşteri bütçe söylemediyse, profildeki fiyat
 // aralığı ÖNERİ olarak cevaba eklenir. Sessizce süzgeç olarak uygulanmaz (STATE.md → "sessizce eski context" riski):
-// müşteri görür, isterse "300-900 TL arası" yazar. Profil yoksa ya da /api/chat ise boş metin.
+// müşteri görür, isterse "300-900 TL arası" yazar. Profil yoksa boş metin.
 //
 // Az veriyle ya da tek bir sayıyla ipucu yok (Gizem, 2026-11-23): aralık en az MIN_PRODUCTS farklı ürünün fiyatına
 // dayanmalı ve alt sınır üst sınırdan küçük olmalı ("Genelde 800-800 TL arası" gibi anlamsız bir aralık gösterilmez).

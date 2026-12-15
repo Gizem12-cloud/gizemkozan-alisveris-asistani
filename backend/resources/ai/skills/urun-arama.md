@@ -3,7 +3,7 @@ ad: urun-arama
 ne_zaman: Ürün bulma, önerme, kategori, fiyat, renk, beden ve stok soruları. Başka bir skill seçilmezse varsayılan.
 araclar: [search_products, get_product, list_categories, check_stock]
 varsayilan: true
-kanallar: [widget, site]
+kanallar: [widget]
 tetikler: [ürün, urun, öner, hediye, bul, ara, göster, getir, fiyat, renk, beden, numara, stok, marka, kategori, ucuz, pahalı, indirim, model, kombin, giy, lazım, istiyorum, bakıyorum, var mı]
 sira: 20
 ---

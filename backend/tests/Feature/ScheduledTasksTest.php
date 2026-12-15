@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\Store;
-use App\Models\User;
 use App\Models\VisitorProfile;
 use App\Models\WidgetEvent;
 use Illuminate\Console\Scheduling\Schedule;
@@ -95,8 +94,6 @@ class ScheduledTasksTest extends TestCase
         }
         $oldChat = $this->widgetChat($store, 200);
         $recentChat = $this->widgetChat($store, 5);
-        $siteChat = ChatConversation::create(['user_id' => User::factory()->create()->id]);
-        $siteChat->forceFill(['updated_at' => now()->subDays(400)])->save();
 
         $this->artisan('widget:prune', ['--dry-run' => true])->expectsOutputToContain('Silinecek olay: 1, silinecek widget sohbeti: 1')->assertSuccessful();
         $this->assertSame(2, WidgetEvent::count());
@@ -106,7 +103,6 @@ class ScheduledTasksTest extends TestCase
         $this->assertSame(1, WidgetEvent::count());
         $this->assertNull($oldChat->fresh());
         $this->assertNotNull($recentChat->fresh());
-        $this->assertNotNull($siteChat->fresh());
     }
 
     private function store(string $platform, ?string $catalog, bool $active = true): Store

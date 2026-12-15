@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 // Sprint Bölüm 5: eski kayıtların temizliği (zamanlayıcı: her gece). KVKK: gerekenden uzun tutulmasın.
 //   - widget_events: services.widget.retention.events_days günden eski olaylar (varsayılan 90).
 //   - widget sohbetleri (store_id dolu): son mesajı services.widget.retention.conversations_days günden eski olanlar
-//     (varsayılan 180); mesajlar cascade ile silinir. Sitenin (/api/chat, user_id) sohbetlerine dokunulmaz.
+//     (varsayılan 180); mesajlar cascade ile silinir.
 //   - chat_traces (mimari revizyon 2): conversations_days günden eski model izleri.
 // Süreler karar bekliyor (KARARLAR.md → açık soru: saklama süresi).
 class PruneWidgetData extends Command
@@ -32,7 +32,7 @@ class PruneWidgetData extends Command
             ->whereDoesntHave('messages', fn ($query) => $query->withoutGlobalScopes()->where('created_at', '>=', $chatsBefore));
 
         // Mimari revizyon 2: model izleri (chat_traces) sohbetlerle aynı süre. Sohbeti silinenin izi zaten cascade ile gider;
-        // burada sohbetsiz ya da eski izler (sitenin /api/chat izleri dahil — bunlar bizim çalışma kaydımız).
+        // burada sohbetsiz ya da eski izler.
         $traces = ChatTrace::acrossStores()->where('created_at', '<', $chatsBefore);
 
         if ($this->option('dry-run')) {

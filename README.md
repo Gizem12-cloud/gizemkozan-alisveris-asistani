@@ -5,8 +5,9 @@ yazar ("siyah erkek mont, 2000 TL altı"); asistan mağazanın kataloğunda ür�
 kendi oturumunda sepete ekler ve sipariş hazırlığını mağazanın ödeme sayfasına kadar götürür. Her mağaza kendine özel
 bir izleme kodu alır; asistan T-Soft'un kaynak koduna ihtiyaç duymaz.
 
-> Bu repo yalnızca asistandır. Projenin eski React e-ticaret sitesi ayrı repoda kaldı (repo ayırma aşama 1,
-> 2026-11-24 — `KARARLAR.md` → "Repo ayırma").
+> Bu repo yalnızca asistandır. Projenin eski React e-ticaret sitesi ayrı repoda, ayrı klasörde, ayrı Docker projesinde
+> ve ayrı veritabanında çalışır (repo ayırma aşama 1, 2026-11-24; aşama 2, 2026-12-15 — `KARARLAR.md` → "Repo ayırma").
+> İkisini aynı anda açmak: "Site ile aynı anda çalıştırma".
 
 ## Mimari özeti
 
@@ -99,6 +100,36 @@ Gerekenler: Docker (Sail için), Node 20+, [Ollama](https://ollama.com) (Mac'in 
    (isteğe bağlı `&api=…`, `&page=product|cart|category`, `&member=in|out`). Bu sayfa siteye ya da gerçek mağazaya
    dayanmaz: T-Soft sayfa değişkenleri sahte, sepet / hesap / sipariş `platforms/dev` adaptörleriyle sessionStorage'da.
 6. **Zamanlayıcı** (katalog senkronu, profil tazeleme, eski veri temizliği): `./vendor/bin/sail artisan schedule:work`.
+
+### Site ile aynı anda çalıştırma
+
+E-ticaret sitesi `~/Projeler/eticaret-sitesi` klasöründedir (GitHub `Gizem12-cloud/tsoftproje`). İki projenin Sail
+ayarı da `backend/compose.yaml`'dadır ve Docker Compose proje adını klasör adından alır — ikisinde de `backend`. Bu
+yüzden sitenin `backend/.env`'inde `COMPOSE_PROJECT_NAME=eticaret` **şarttır**; yoksa sitenin `sail up`'ı asistanın
+konteynerlerini (pgvector imajı) sitenin ayarıyla yeniden kurar. Başlatmadan önce kontrol (`proje: eticaret` yazmalı):
+
+```bash
+cd ~/Projeler/eticaret-sitesi/backend && docker compose config --format json | python3 -c 'import json,sys; print("proje:", json.load(sys.stdin)["name"])'
+```
+
+| | Asistan (bu repo) | Site |
+|---|---|---|
+| Docker projesi | `backend` | `eticaret` |
+| Backend | http://localhost (80) | http://localhost:8090 |
+| Postgres (dışarıdan) | 5432, pgvector imajı | 5434, `postgres:18-alpine` |
+| Redis | 6379 | 6381 |
+| Frontend | widget geliştirme sayfası 5173 | React sitesi 5174 |
+| Ollama | Mac'teki Ollama (`host.docker.internal:11434`) | aynı |
+
+```bash
+cd backend && ./vendor/bin/sail up -d
+```
+```bash
+cd ~/Projeler/eticaret-sitesi/backend && ./vendor/bin/sail up -d
+```
+```bash
+cd ~/Projeler/eticaret-sitesi/frontend && VITE_API_URL=http://localhost:8090/api npm run dev -- --port 5174
+```
 
 ## Widget mağazaya nasıl gömülür
 
